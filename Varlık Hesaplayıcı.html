@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Varlık Hesaplayıcı</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--text:#14181d;--muted:#667085;--line:#d0d5dd;--head:#eef1f4;--accent:#0f766e;--accent-soft:#e6f4f2;--danger:#c0392b;--on-accent:#fff;--radius:12px;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1214;--card:#181c20;--text:#eceff2;--muted:#98a2ad;--line:#38404a;--head:#232a31;--accent:#2dd4bf;--accent-soft:#12302d;--danger:#f08a7e;--on-accent:#06201d}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1214;--card:#181c20;--text:#eceff2;--muted:#98a2ad;--line:#38404a;--head:#232a31;--accent:#2dd4bf;--accent-soft:#12302d;--danger:#f08a7e;--on-accent:#06201d}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px 16px 40px}
+.wrap{max-width:900px;margin:0 auto}
+h1{font-size:1.4rem;margin:0 0 12px;letter-spacing:-.01em}
+.hero{background:var(--accent);color:var(--on-accent);border-radius:var(--radius);padding:14px 20px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.hero span{font-size:.85rem;opacity:.85}
+.hero b{font-size:1.8rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.status{display:flex;align-items:center;gap:6px;font-size:.76rem;color:var(--muted);margin-bottom:4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:#22c55e}
+.msg{font-size:.76rem;color:var(--accent);min-height:1.1em;margin-bottom:6px}
+.sheet{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.grid{min-width:660px}
+.head,.row{display:grid;grid-template-columns:36px minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) 32px}
+.head>*,.row>*{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
+.head>:last-child,.row>:last-child{border-right:0}
+.row:last-child>*{border-bottom:0}
+.head{background:var(--head);font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0}
+.head>*{padding:7px 8px}
+.head .r{text-align:right}
+.num{background:var(--head);color:var(--muted);font-size:.72rem;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.row:focus-within>*:not(.num){background:var(--accent-soft)}
+.row:focus-within .num{color:var(--accent);font-weight:700}
+.out{display:flex;align-items:center;justify-content:flex-end;padding:0 10px;font-weight:600;font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+input,select{width:100%;height:100%;min-height:34px;min-width:0;padding:6px 8px;border:0;border-radius:0;background:transparent;color:var(--text);font-size:.88rem;font-family:inherit}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-2px}
+input:disabled{opacity:.55}
+input.manual{font-weight:700;color:var(--accent)}
+.row>input[data-f="amt"],.row>input[data-f="rate"]{text-align:right;font-variant-numeric:tabular-nums}
+select option{background:var(--card);color:var(--text)}
+.x{border:0;background:transparent;color:var(--muted);font-size:1.1rem;cursor:pointer;line-height:1;padding:0}
+.x:hover{color:var(--danger);background:var(--accent-soft)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button.btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;font-size:.86rem;font-family:inherit}
+button.btn:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+@media (max-width:640px){.hero b{font-size:1.5rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Varlık Hesaplayıcı</h1>
+
+  <div class="hero"><span>Toplam Varlık</span><b id="total">0,00 ₺</b></div>
+
+  <div class="status"><i class="dot" id="dot"></i><span id="status">Kurlar yükleniyor…</span></div>
+  <div class="msg" id="msg"></div>
+
+  <div class="sheet">
+    <div class="grid">
+      <div class="head"><span></span><span>Açıklama</span><span>Varlık</span><span class="r">Miktar</span><span class="r">Kur (₺)</span><span class="r">TL karşılığı</span><span></span></div>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" id="add">+ Satır ekle</button>
+    <button class="btn" id="refresh">Kurları yenile</button>
+    <button class="btn" id="save">Kaydet (JSON)</button>
+    <button class="btn" id="load">Yükle (JSON)</button>
+    <button class="btn" id="reset">Miktarları temizle</button>
+    <input type="file" id="file" accept=".json,application/json" hidden style="width:0;height:0;min-height:0">
+  </div>
+</div>
+
+<script>
+const TYPES=[
+  {k:"TRY",n:"Türk Lirası"},
+  {k:"USD",n:"USD · ABD Doları"},
+  {k:"EUR",n:"EUR · Euro"},
+  {k:"GBP",n:"GBP · İngiliz Sterlini"},
+  {k:"CAD",n:"CAD · Kanada Doları"},
+  {k:"AUD",n:"AUD · Avustralya Doları"},
+  {k:"JPY",n:"JPY · Japon Yeni"},
+  {k:"CHF",n:"CHF · İsviçre Frangı"},
+  {k:"XAU",n:"XAU · Altın (ons)"},
+  {k:"GRA",n:"Gram Altın"},
+  {k:"CEY",n:"Çeyrek Altın"},
+  {k:"YAR",n:"Yarım Altın"},
+  {k:"TAM",n:"Tam Altın"},
+  {k:"CUS",n:"Özel (kuru elle gir)"}
+];
+const KEY="varlik-v2";
+const fmt=v=>v.toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const numLoose=v=>{const s=String(v).trim();const x=parseFloat(s.includes(",")?s.replace(/\./g,"").replace(",","."):s);return isNaN(x)?0:x};
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+const uid=()=>Math.random().toString(36).slice(2,9);
+const $=id=>document.getElementById(id);
+const SNAP={date:"2026-11-15",r:{USD:50.4314,EUR:55.5858,GBP:66.6334,CAD:35.3387,AUD:34.16,JPY:0.3158,CHF:60.119,XAU:195393.1951,GRA:6282.0324,CEY:10070.098,YAR:20140.1959,TAM:40280.3918}};
+let rates=Object.assign({TRY:1},SNAP.r);
+let rows=[];
+try{rows=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){rows=[]}
+if(!Array.isArray(rows)||!rows.length){
+  rows=["TRY","USD","EUR","GBP","GRA","CEY"].map(t=>({id:uid(),t,amt:"",rate:"",manual:false,note:""}));
+}
+rows.forEach(r=>{if(r.note===undefined)r.note=r.name||""});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(rows))}catch(e){}};
+const rateStr=v=>(Math.round(v*10000)/10000).toString().replace(".",",");
+const autoRate=r=>rates[r.t]?rateStr(rates[r.t]):"";
+function say(t){$("msg").textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>{$("msg").textContent=""},6000)}
+function syncRates(force){
+  rows.forEach(r=>{
+    if(r.t==="TRY"){r.rate="1";return}
+    if(r.t==="CUS")return;
+    if(force)r.manual=false;
+    if(!r.manual)r.rate=autoRate(r);
+  });
+}
+const list=$("list");
+function render(){
+  list.innerHTML="";
+  rows.forEach((r,i)=>{
+    const d=document.createElement("div");
+    d.className="row";d.dataset.id=r.id;
+    const opts=TYPES.map(t=>`<option value="${t.k}"${t.k===r.t?" selected":""}>${t.n}</option>`).join("");
+    const fixed=r.t==="TRY";
+    d.innerHTML=`
+      <div class="num">${i+1}</div>
+      <input data-f="note" placeholder="Açıklama" aria-label="Açıklama" value="${esc(r.note||"")}">
+      <select data-f="t" aria-label="Varlık">${opts}</select>
+      <input inputmode="decimal" data-f="amt" placeholder="0" aria-label="Miktar" value="${esc(r.amt)}">
+      <input inputmode="decimal" data-f="rate" placeholder="0,00" aria-label="Kur" value="${esc(r.rate)}"${fixed?" disabled":""}${r.manual?' class="manual"':""}>
+      <div class="out">0,00 ₺</div>
+      <button class="x" data-f="del" title="Satırı sil" aria-label="Satırı sil">×</button>`;
+    list.appendChild(d);
+  });
+  calc();
+}
+function calc(){
+  let t=0;
+  rows.forEach(r=>{
+    const v=numLoose(r.amt)*(r.t==="TRY"?1:numLoose(r.rate));
+    t+=v;
+    const el=list.querySelector(`[data-id="${r.id}"] .out`);
+    if(el)el.textContent=fmt(v)+" ₺";
+  });
+  $("total").textContent=fmt(t)+" ₺";
+  save();
+}
+list.addEventListener("input",e=>{
+  const el=e.target,r=rows.find(x=>x.id===el.closest(".row")?.dataset.id);
+  if(!r)return;
+  const f=el.dataset.f;
+  if(f==="amt")r.amt=el.value;
+  else if(f==="note")r.note=el.value;
+  else if(f==="rate"){r.rate=el.value;r.manual=true;el.classList.add("manual")}
+  calc();
+});
+list.addEventListener("change",e=>{
+  const el=e.target;if(el.dataset.f!=="t")return;
+  const r=rows.find(x=>x.id===el.closest(".row").dataset.id);
+  r.t=el.value;r.manual=false;
+  r.rate=r.t==="TRY"?"1":r.t==="CUS"?"":autoRate(r);
+  render();
+});
+list.addEventListener("click",e=>{
+  const b=e.target.closest('[data-f="del"]');if(!b)return;
+  rows=rows.filter(x=>x.id!==b.closest(".row").dataset.id);
+  render();
+});
+$("add").onclick=()=>{
+  rows.push({id:uid(),t:"USD",amt:"",rate:rates.USD?rateStr(rates.USD):"",manual:false,note:""});
+  render();
+  const last=list.lastElementChild;
+  if(last){last.scrollIntoView({behavior:"smooth",block:"center"});last.querySelector('[data-f="note"]').focus({preventScroll:true})}
+};
+$("reset").onclick=()=>{rows.forEach(r=>r.amt="");render()};
+
+/* JSON kaydet / yükle */
+function buildJSON(){
+  return JSON.stringify({
+    uygulama:"varlik-hesaplayici",surum:3,kayitTarihi:new Date().toISOString(),
+    satirlar:rows.map(r=>({aciklama:r.note||"",tur:r.t,miktar:r.amt,kur:r.rate,elleKur:!!r.manual}))
+  },null,2);
+}
+$("save").onclick=async()=>{
+  const json=buildJSON();
+  const fname="varlik-"+new Date().toISOString().slice(0,10)+".json";
+  try{
+    const dl=await claude.use("downloads");
+    if(dl){await dl.save({filename:fname,data:json});say("Dosya kaydedildi: "+fname);return}
+  }catch(e){
+    if(e&&e.code==="declined"){say("Kaydetme iptal edildi.");return}
+  }
+  try{await navigator.clipboard.writeText(json);say("Dosya indirme bu görünümde kapalı; JSON panoya kopyalandı.")}
+  catch(e){say("Kaydedilemedi: bu görünümde dosya indirme ve panoya kopyalama kapalı.")}
+};
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";
+  if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    const src=Array.isArray(d.satirlar)?d.satirlar:null;
+    if(!src)throw 0;
+    const valid=new Set(TYPES.map(t=>t.k));
+    const next=src.filter(s=>valid.has(s.tur)).map(s=>({id:uid(),t:s.tur,note:String(s.aciklama??s.ad??""),amt:String(s.miktar??""),rate:String(s.kur??""),manual:!!s.elleKur}));
+    if(!next.length)throw 0;
+    rows=next;syncRates(false);render();
+    say(next.length+" satır yüklendi.");
+  }catch(err){say("Dosya okunamadı: geçerli bir varlık JSON dosyası seç.")}
+};
+
+async function getJSON(urls){
+  for(const u of urls){
+    try{const r=await fetch(u,{cache:"no-store"});if(r.ok)return await r.json()}catch(e){}
+  }
+  throw new Error("fetch");
+}
+async function loadRates(force){
+  const st=$("status"),dot=$("dot");
+  st.textContent="Kurlar yükleniyor…";dot.className="dot";
+  try{
+    const d=await getJSON([
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/try.json",
+      "https://latest.currency-api.pages.dev/v1/currencies/try.json"
+    ]);
+    const m=d.try;
+    ["USD","EUR","GBP","CAD","AUD","JPY","CHF"].forEach(k=>{const v=1/m[k.toLowerCase()];if(isFinite(v)&&v>0)rates[k]=v});
+    const ons=1/m.xau;
+    if(isFinite(ons)&&ons>0){
+      const gr=ons/31.1035,cey=gr*1.75*0.916;
+      rates.XAU=ons;rates.GRA=gr;rates.CEY=cey;rates.YAR=cey*2;rates.TAM=cey*4;
+    }
+    syncRates(force);
+    st.textContent="Kurlar güncellendi ("+d.date+")";dot.className="dot ok";
+    render();
+  }catch(e){
+    syncRates(force);render();
+    const p=SNAP.date.split("-");
+    st.textContent="Canlı kur alınamadı (bu görünümde dış bağlantı kapalı olabilir). Kayıtlı kurlar kullanılıyor: "+p[2]+"."+p[1]+"."+p[0]+". Elle de girebilirsin.";dot.className="dot";
+  }
+}
+$("refresh").onclick=()=>loadRates(true);
+syncRates(false);render();
+loadRates(false);
+</script>
+</body>
+</html>
