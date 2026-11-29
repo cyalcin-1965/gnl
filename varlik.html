@@ -333,6 +333,7 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
   <div class="boxin" style="max-width:440px">
     <b>Ayarlar</b>
     <div class="setrow"><div><b>Bulut (Firebase)</b><p id="cloudStat">Giriş yapılmadı.</p></div><button class="btn primary" id="cloudBtn">Giriş yap</button></div>
+    <div class="setrow"><div><b>Şimdi buluta gönder</b><p>Bu cihazdaki tüm veriyi buluta yazar (buluttakinin üzerine).</p></div><button class="btn" id="cloudPush">Gönder</button></div>
     <div class="setrow"><div><b>Yedekle</b><p>Dosya yöneticisi / paylaş menüsü açılır; Google Drive'ı seçip kaydedin.</p></div><button class="btn primary" id="save">Kaydet</button></div>
     <div class="setrow"><div><b>Yedeği yükle</b><p>Daha önce aldığınız JSON dosyasını geri yükler.</p></div><button class="btn" id="load">Yükle</button></div>
     <div class="setrow" style="display:block"><b>Sürüm <span id="verNo"></span></b><p id="verDate"></p><div id="verLog" style="font-size:12px;margin-top:6px;opacity:.85"></div></div>
@@ -1618,6 +1619,8 @@ const $ = id => document.getElementById(id);
 const stat = t => { $("cloudStat").textContent = t; };
 const btn = $("cloudBtn");
 $("cloudIb").onclick = () => $("openSettings").click();
+let pushNow = async () => { stat("Önce giriş yapın."); };
+$("cloudPush").onclick = () => pushNow();
 
 if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
   stat("Kurulu değil: Firebase ayarları girilmemiş.");
@@ -1658,6 +1661,13 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
       }
     }
 
+    pushNow = async () => {
+      if (!user) { stat("Önce giriş yapın."); return; }
+      if (!confirm("Bu cihazdaki veriler buluttaki verinin üzerine yazılacak. Devam edilsin mi?")) return;
+      stat("Gönderiliyor…");
+      await push();
+    };
+
     window.__chg = () => {
       if (applying) return;
       const s = sigNow();
@@ -1673,7 +1683,7 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
         const data = snap.exists() ? snap.data() : null;
         if (!data) {
           ready = true;
-          if (getTs() > 0) { push(); } else { stat("Bulut boş. Yedek dosyanızı Yükle ile açın, otomatik buluta gider."); }
+          if (getTs() > 0) { push(); } else { stat("Bulut boş. Verileriniz bu cihazdaysa \"Şimdi buluta gönder\"e basın."); }
           return;
         }
         if (data.ts === lastPushedTs) { ready = true; return; }
