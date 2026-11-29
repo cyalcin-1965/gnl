@@ -183,10 +183,24 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 .crow .cr small{font-size:.76rem}
 .crow .x{width:32px;min-height:36px;flex:none}
 .pos{color:var(--success)}.neg{color:var(--danger)}
+.lock{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:20px;background:var(--bg)}
+.locked .lock{display:flex}
+.locked .wrap{display:none}
+.lockin{width:100%;max-width:380px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 22px}
 .empty{padding:22px 10px;text-align:center;color:var(--muted);font-size:.9rem}
 </style>
 </head>
-<body>
+<body class="locked">
+<div class="lock" id="lock">
+  <div class="lockin">
+    <div class="logo" style="margin:0 auto 14px">YT</div>
+    <div class="ttl" style="margin-bottom:8px">Yatırım Takip</div>
+    <p id="lockMsg" style="color:var(--muted);font-size:.92rem;margin:0 0 18px">Hesap kontrol ediliyor…</p>
+    <button class="btn primary" id="lockLogin" hidden style="width:100%;min-height:46px">Google ile giriş yap</button>
+    <button class="btn primary" id="lockLoad" hidden style="width:100%;min-height:46px">Yedek JSON yükle</button>
+    <button class="btn" id="lockOut" hidden style="width:100%;min-height:42px;margin-top:10px">Çıkış</button>
+  </div>
+</div>
 <div class="wrap">
   <header class="top">
     <div class="brand"><div class="logo">YT</div><div><div class="ttl">Yatırım Takip</div><div class="status"><i class="dot" id="dot"></i><span id="status">Kurlar yükleniyor…</span></div><div class="srcs" id="srcChips" title="Ayrıntı için tıklayın"></div></div></div>
@@ -333,7 +347,6 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
   <div class="boxin" style="max-width:440px">
     <b>Ayarlar</b>
     <div class="setrow"><div><b>Bulut (Firebase)</b><p id="cloudStat">Giriş yapılmadı.</p></div><button class="btn primary" id="cloudBtn">Giriş yap</button></div>
-    <div class="setrow"><div><b>Şimdi buluta gönder</b><p>Bu cihazdaki tüm veriyi buluta yazar (buluttakinin üzerine).</p></div><button class="btn" id="cloudPush">Gönder</button></div>
     <div class="setrow"><div><b>Yedekle</b><p>Dosya yöneticisi / paylaş menüsü açılır; Google Drive'ı seçip kaydedin.</p></div><button class="btn primary" id="save">Kaydet</button></div>
     <div class="setrow"><div><b>Yedeği yükle</b><p>Daha önce aldığınız JSON dosyasını geri yükler.</p></div><button class="btn" id="load">Yükle</button></div>
     <div class="setrow" style="display:block"><b>Sürüm <span id="verNo"></span></b><p id="verDate"></p><div id="verLog" style="font-size:12px;margin-top:6px;opacity:.85"></div></div>
@@ -411,9 +424,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.4.0";
 const APP_BUILD = "2026-11-29";
 const CHANGELOG = [
+  {v: "1.4.0", d: "2026-11-29", n: "Bulut tek kaynak: girişsiz veri gösterilmez, cihazda veri saklanmaz, çakışma koruması"},
   {v: "1.3.0", d: "2026-11-29", n: "Firebase bulut senkronu: yalnızca cyalcin1965@gmail.com ile Google girişi, veriler Firestore'da"},
   {v: "1.2.0", d: "2026-11-29", n: "Varlıklar sekmesi (aile hesapları) eklendi; Kapanan işlemler aylık kart listesi ve kâr özetiyle yenilendi; yedeğe varlıklar eklendi"},
   {v: "1.1.1", d: "2026-11-23", n: "Dosya başına sürüm güncelleme kuralı (yorum) eklendi"},
@@ -484,27 +498,17 @@ function applyView() {
 }
 function openView(k) { viewT = k; render(); window.scrollTo({top: 0, behavior: "smooth"}); }
 
-try { rows = JSON.parse(localStorage.getItem(KEY) || "[]") } catch(e) { rows = [] }
-
-if (!Array.isArray(rows) || !rows.length) {
-  const today = new Date().toISOString().slice(0, 10);
-  rows = [
-    {id: uid(), note: "100gr Gümüş", t: "XAG", amt: "100", date: today, payCur: "TRY", payAmt: "7000", rate: "", manual: false},
-    {id: uid(), note: "Gram Altın", t: "GRA", amt: "10", date: today, payCur: "TRY", payAmt: "60000", rate: "", manual: false},
-    {id: uid(), note: "Dolar Birikimi", t: "USD", amt: "500", date: today, payCur: "TRY", payAmt: "24000", rate: "", manual: false}
-  ];
-}
+rows = []; // veri yalnızca Firestore'dan gelir
 
 const KEY_CLOSED = "yatirim-closed-v1";
 let closedRows = [];
-try { closedRows = JSON.parse(localStorage.getItem(KEY_CLOSED) || "[]") } catch(e) { closedRows = [] }
-const saveClosedLocal = () => { try { localStorage.setItem(KEY_CLOSED, JSON.stringify(closedRows)) } catch(e) {} window.__chg && window.__chg(); };
+
+const saveClosedLocal = () => { window.__chg && window.__chg(); };
 
 const KEY_VAR = "yatirim-varlik-v1";
 let varRows = [];
-try { varRows = JSON.parse(localStorage.getItem(KEY_VAR) || "[]") } catch(e) { varRows = [] }
-if (!Array.isArray(varRows)) varRows = [];
-const saveVarLocal = () => { try { localStorage.setItem(KEY_VAR, JSON.stringify(varRows)) } catch(e) {} window.__chg && window.__chg(); };
+
+const saveVarLocal = () => { window.__chg && window.__chg(); };
 
 let closedYear = "";
 const MONTHS_TR = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
@@ -516,12 +520,15 @@ const closedPaid = c => {
   return paid > 0 && Math.abs(numLoose(c.profit)) / paid <= 5 ? paid : 0; // bariz hatalı kayıtlar getiriye katılmaz
 };
 
-const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(rows)) } catch(e) {} window.__chg && window.__chg(); };
+const saveLocal = () => { window.__chg && window.__chg(); };
 const rateStr = v => (Math.round(v * 10000) / 10000).toString().replace(".", ",");
 const autoRate = r => rates[r.t] ? rateStr(rates[r.t]) : "";
 
+function wipeData() { rows = []; closedRows = []; varRows = []; viewT = null; closedYear = ""; render(); }
+
 function say(t) {
   $("msg").textContent = t;
+  if (document.body.classList.contains("locked") && $("lockMsg")) $("lockMsg").textContent = t;
   clearTimeout(say.t);
   say.t = setTimeout(() => { $("msg").textContent = "" }, 6000);
 }
@@ -1599,9 +1606,9 @@ bind("btnAll", () => openView("ALL"));
 bind("btnBack", () => { viewT = null; render(); });
 </script>
 <script type="module">
-/* ====== Firebase bulut senkronu ======
-   1) Firebase konsolunda web uygulaması oluşturup aşağıdaki ayarları doldurun.
-   2) Güvenlik asıl olarak Firestore kurallarıyla (firestore.rules) sağlanır. */
+/* ====== Firebase: tek veri kaynağı Firestore ======
+   Giriş yapılmadan veri gösterilmez, cihazda veri saklanmaz.
+   Güvenlik asıl olarak firestore.rules ile sağlanır. */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyAWOrR9sW585fS9P9_3BRPpWzX4nLbueds",
   authDomain: "varlik-5926a.firebaseapp.com",
@@ -1613,18 +1620,22 @@ const FIREBASE_CONFIG = {
 const IZIN_EMAIL = "cyalcin1965@gmail.com";
 const DOC_PATH = ["veri", "ana"];
 const FB_VER = "13.4.0";
-const TS_KEY = "yatirim-local-ts";
 
 const $ = id => document.getElementById(id);
-const stat = t => { $("cloudStat").textContent = t; };
+const isLocked = () => document.body.classList.contains("locked");
+const lockApp = () => document.body.classList.add("locked");
+const unlockApp = () => document.body.classList.remove("locked");
+const stat = t => { $("cloudStat").textContent = t; if (isLocked()) $("lockMsg").textContent = t; };
+const lockSet = (msg, o = {}) => {
+  $("lockMsg").textContent = msg;
+  $("lockLogin").hidden = !o.login; $("lockLoad").hidden = !o.load; $("lockOut").hidden = !o.out;
+};
 const btn = $("cloudBtn");
 $("cloudIb").onclick = () => $("openSettings").click();
-let pushNow = async () => { stat("Önce giriş yapın."); };
-$("cloudPush").onclick = () => pushNow();
+$("lockLoad").onclick = () => $("load").click();
 
 if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
-  stat("Kurulu değil: Firebase ayarları girilmemiş.");
-  btn.disabled = true;
+  stat("Firebase ayarları eksik."); lockSet("Firebase ayarları eksik."); btn.disabled = true;
 } else {
   try {
     const [A, U, F] = await Promise.all([
@@ -1639,88 +1650,124 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
     const provider = new U.GoogleAuthProvider();
     provider.setCustomParameters({ login_hint: IZIN_EMAIL, prompt: "select_account" });
 
-    // Eşitleme imzası: canlı kurdan gelen otomatik değişiklikler yazma tetiklemesin
+    // Karşılaştırma imzası: canlı kurdan gelen otomatik değişiklikler yazma tetiklemesin
     const stripRate = a => (a || []).map(r => { const o = { ...r }; if (!o.elleKur) delete o.kur; return o; });
     const sigOfData = d => JSON.stringify([stripRate(d.satirlar), d.kapananSatirlar || [], stripRate(d.varlikSatirlar)]);
     const sigNow = () => sigOfData(JSON.parse(window.buildJSON()));
-    const getTs = () => Number(localStorage.getItem(TS_KEY)) || 0;
-    const setTs = t => { try { localStorage.setItem(TS_KEY, String(t)); } catch (e) {} };
-
-    let user = null, unsub = null, ready = false, applying = false, timer = null, seenSig = sigNow(), lastPushedTs = 0;
     const clock = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    const clearLegacy = () => ["yatirim-v1", "yatirim-closed-v1", "yatirim-varlik-v1", "yatirim-local-ts"].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+
+    let user = null, unsub = null, unlocked = false, writable = false, applying = false;
+    let timer = null, waitT = null, cloudRev = 0, pendingRev = 0, seenSig = "", denied = "";
+
+    function applyCloud(data) {
+      clearTimeout(timer);
+      applying = true;
+      try { window.loadJSONText(data.json); } finally { applying = false; }
+      seenSig = sigNow();
+    }
+
+    function resetView() {
+      clearTimeout(timer); clearTimeout(waitT);
+      applying = true;
+      try { window.wipeData(); } finally { applying = false; }
+      seenSig = ""; unlocked = false; writable = false; cloudRev = 0; pendingRev = 0;
+      lockApp();
+    }
 
     async function push() {
-      if (!user) return;
+      if (!user || !writable) return;
+      const json = window.buildJSON();
+      const newRev = cloudRev + 1;
+      pendingRev = newRev;
       try {
-        const ts = Date.now();
-        await F.setDoc(ref, { json: window.buildJSON(), ts, email: user.email });
-        lastPushedTs = ts; setTs(ts);
+        await F.runTransaction(db, async tx => {
+          const snap = await tx.get(ref);
+          const cur = snap.exists() ? (snap.data().rev || 0) : 0;
+          if (cur !== cloudRev) { const e = new Error("conflict"); e.code = "conflict"; throw e; }
+          tx.set(ref, { json, ts: Date.now(), rev: newRev, email: user.email });
+        });
+        cloudRev = newRev; pendingRev = 0;
         stat("Buluta kaydedildi · " + clock());
       } catch (e) {
-        stat("Kaydedilemedi: " + (e.code || e.message));
+        pendingRev = 0;
+        if (e.code === "conflict") {
+          stat("Başka cihaz daha yeni veri göndermiş, güncel veri yükleniyor…");
+          try {
+            const s2 = await F.getDoc(ref);
+            if (s2.exists()) { applyCloud(s2.data()); cloudRev = s2.data().rev || 0; stat("Güncel veri yüklendi · " + clock()); }
+          } catch (e2) {}
+        } else {
+          stat("Kaydedilemedi: " + (e.code || e.message));
+        }
       }
     }
 
-    pushNow = async () => {
-      if (!user) { stat("Önce giriş yapın."); return; }
-      if (!confirm("Bu cihazdaki veriler buluttaki verinin üzerine yazılacak. Devam edilsin mi?")) return;
-      stat("Gönderiliyor…");
-      await push();
-    };
-
     window.__chg = () => {
-      if (applying) return;
+      if (applying || !user || !writable) return;
       const s = sigNow();
       if (s === seenSig) return;
-      seenSig = s; setTs(Date.now());
-      if (user && ready) { clearTimeout(timer); timer = setTimeout(push, 1500); }
+      seenSig = s;
+      clearTimeout(timer);
+      timer = setTimeout(push, 1500);
     };
 
     function startSync() {
-      ready = false;
+      waitT = setTimeout(() => { if (!unlocked) lockSet("Bağlantı kurulamadı. İnternetinizi kontrol edip sayfayı yenileyin.", { out: true }); }, 15000);
       unsub = F.onSnapshot(ref, snap => {
-        if (snap.metadata.hasPendingWrites) return;
+        if (!user || snap.metadata.hasPendingWrites) return;
+        if (snap.metadata.fromCache && !snap.exists()) return;
+        clearTimeout(waitT);
         const data = snap.exists() ? snap.data() : null;
         if (!data) {
-          ready = true;
-          if (getTs() > 0) { push(); } else { stat("Bulut boş. Verileriniz bu cihazdaysa \"Şimdi buluta gönder\"e basın."); }
+          if (!unlocked) {
+            writable = true; seenSig = sigNow();
+            lockSet("Bulut boş. Yedek JSON dosyanızı yükleyin; önce buluta yazılır, sonra oradan okunur.", { load: true, out: true });
+          }
           return;
         }
-        if (data.ts === lastPushedTs) { ready = true; return; }
-        let cloudSig = "";
-        try { cloudSig = sigOfData(JSON.parse(data.json)); } catch (e) {}
-        if (cloudSig === seenSig) { setTs(data.ts); ready = true; stat("Bulutla eşit · " + clock()); return; }
-        if (!ready && getTs() > data.ts) { ready = true; push(); return; }
-        applying = true;
-        try { window.loadJSONText(data.json); } finally { applying = false; }
-        seenSig = sigNow(); setTs(data.ts); ready = true;
-        stat("Buluttan yüklendi · " + clock());
-      }, err => stat("Okunamadı: " + (err.code || err.message)));
+        const r = data.rev || 0;
+        if (!unlocked) {
+          applyCloud(data); cloudRev = r; pendingRev = 0;
+          unlocked = true; writable = true; unlockApp(); clearLegacy();
+          stat(user.email + " · buluttan yüklendi · " + clock());
+          return;
+        }
+        if (r === pendingRev || r === cloudRev) { cloudRev = r; return; }
+        let same = false;
+        try { same = sigOfData(JSON.parse(data.json)) === seenSig; } catch (e) {}
+        if (same) { cloudRev = r; return; }
+        applyCloud(data); cloudRev = r;
+        stat("Başka cihazdan güncellendi · " + clock());
+      }, err => lockSet("Okunamadı: " + (err.code || err.message), { out: true }));
     }
 
     U.onAuthStateChanged(auth, u => {
+      if (unsub) { unsub(); unsub = null; }
+      resetView();
+      user = null;
       if (u && ((u.email || "").toLowerCase() !== IZIN_EMAIL || !u.emailVerified)) {
-        stat("Bu hesap yetkili değil. Yalnızca " + IZIN_EMAIL + " kullanılabilir.");
+        denied = "Bu hesap yetkili değil. Yalnızca " + IZIN_EMAIL + " ile girilebilir.";
         U.signOut(auth);
         return;
       }
-      if (unsub) { unsub(); unsub = null; }
-      user = u; ready = false;
-      if (u) {
-        btn.textContent = "Çıkış"; btn.classList.remove("primary");
-        $("cloudIb").style.color = "var(--accent)";
-        stat(u.email + " · bağlanıyor…");
-        startSync();
-      } else {
+      if (!u) {
         btn.textContent = "Giriş yap"; btn.classList.add("primary");
         $("cloudIb").style.color = "";
-        stat("Giriş yapılmadı. Veriler yalnızca bu cihazda.");
+        lockSet(denied || "Devam etmek için giriş yapın.", { login: true });
+        $("cloudStat").textContent = "Giriş yapılmadı.";
+        denied = "";
+        return;
       }
+      user = u;
+      btn.textContent = "Çıkış"; btn.classList.remove("primary");
+      $("cloudIb").style.color = "var(--accent)";
+      lockSet("Buluttan veri alınıyor…");
+      startSync();
     });
     U.getRedirectResult(auth).catch(e => stat("Giriş hatası: " + (e.code || e.message)));
 
-    btn.onclick = async () => {
-      if (user) { await U.signOut(auth); return; }
+    const doLogin = async () => {
       try { await U.signInWithPopup(auth, provider); }
       catch (e) {
         if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") {
@@ -1730,8 +1777,12 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
         }
       }
     };
+    const doOut = () => U.signOut(auth);
+    $("lockLogin").onclick = doLogin;
+    $("lockOut").onclick = doOut;
+    btn.onclick = () => (user ? doOut() : doLogin());
   } catch (e) {
-    stat("Bulut yüklenemedi (internet yok olabilir). Veriler bu cihazda saklanıyor.");
+    lockSet("Bulut yüklenemedi. İnternetinizi kontrol edip sayfayı yenileyin.");
     btn.disabled = true;
   }
 }
