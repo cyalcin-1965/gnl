@@ -240,9 +240,9 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
   <div class="msg" id="msg"></div>
 
   <div class="seg topseg" role="tablist" id="mainTabs">
-    <button class="on" id="mtYat" role="tab" aria-selected="true">Yatırımlar</button>
-    <button id="mtVar" role="tab" aria-selected="false">Varlıklar <em id="cntVar">0</em></button>
     <button id="mtAyl" role="tab" aria-selected="false">Aylık</button>
+    <button id="mtVar" role="tab" aria-selected="false">Varlıklar <em id="cntVar">0</em></button>
+    <button class="on" id="mtYat" role="tab" aria-selected="true">Yatırımlar</button>
   </div>
 
   <div id="yatView">
@@ -462,9 +462,11 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.6.2";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.6.2", d: "2026-11-30", n: "Girişten sonra uygulama Aylık sekmesiyle açılır; çıkışta Aylık verisi bellekten temizlenir"},
+  {v: "1.6.1", d: "2026-11-30", n: "Sekme sırası: Aylık, Varlıklar, Yatırımlar"},
   {v: "1.6.0", d: "2026-11-30", n: "Aylık sekmesi: Yeni ay (önceki aydan kopyalar, taslak olarak açılır) ve ay düzenleme (kalem ekle/sil/düzenle, onaylı kayıt, çakışma korumalı). Sürüm numarası 1.5.0 kaydıyla uyumlu hale getirildi"},
   {v: "1.5.0", d: "2026-11-30", n: "Aylık sekmesi (salt okunur): aylik/YYYY-MM belgelerinden son 7 ay gelir/gider grafiği, ay seçici, güncel kurla varlık toplamı"},
   {v: "1.4.0", d: "2026-11-29", n: "Bulut tek kaynak: girişsiz veri gösterilmez, cihazda veri saklanmaz, çakışma koruması"},
@@ -1447,6 +1449,7 @@ async function aylOpen() {
   AYL.loading = false; aylRender();
 }
 window.aylOpen = aylOpen;
+window.aylReset = () => { AYL.data = null; AYL.sel = null; AYL.ed = null; AYL.loading = false; $("aylBody").innerHTML = ""; $("aylMsg").textContent = ""; };
 function aylRender() {
   const d0 = AYL.data, box = $("aylBody"), E = AYL.ed;
   if (!d0 || !AYL.sel) { box.innerHTML = ""; return; }
@@ -1643,7 +1646,6 @@ $("aylBody").addEventListener("change", e => {
 });
 setInterval(() => { if (AYL.data && !AYL.ed && !$("aylView").hidden && AYL.sig !== JSON.stringify(rates)) aylRender(); }, 2000);
 
-try { if (localStorage.getItem("yatirim-main-tab") === "var") showMain("var"); } catch(e) {}
 
 syncRates(false);
 render();
@@ -1939,6 +1941,7 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
       applying = true;
       try { window.wipeData(); } finally { applying = false; }
       seenSig = ""; unlocked = false; writable = false; cloudRev = 0; pendingRev = 0;
+      if (window.aylReset) window.aylReset();
       lockApp();
     }
 
@@ -1997,6 +2000,7 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
         if (!unlocked) {
           applyCloud(data); cloudRev = r; pendingRev = 0;
           unlocked = true; writable = true; unlockApp(); clearLegacy();
+          if (window.showMain) window.showMain("ayl");
           stat(user.email + " · buluttan yüklendi · " + clock());
           return;
         }
