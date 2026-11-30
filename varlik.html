@@ -463,9 +463,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.9.0";
+const APP_VERSION = "1.9.1";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.9.1", d: "2026-11-30", n: "Kolay ödeme telefon düzeni: alttan açılan panel (aşağı kaydırınca küçülür), etiket üstte sıkı satırlar, yalnızca ikonlu yuvarlak düğme, 16 px alanlar (iPhone yakınlaştırması yok), düzenleme tam ekran ve sabit Kaydet; ay/yıl için AA/YY tek dokunuş kopyalama"},
   {v: "1.9.0", d: "2026-11-30", n: "Kolay ödeme: sağ alttaki yüzen panelde ad soyad, TC kimlik ve birden fazla kredi kartı (no, ay, yıl, CVV) tek dokunuşla kopyalanır. Veriler PIN ile cihazda AES-GCM şifrelenip Firestore veri/odeme belgesine yazılır, yedek JSON'una girmez. Pano 90 sn sonra temizlenir, 5 dk hareketsizlikte kilitlenir"},
   {v: "1.8.0", d: "2026-11-30", n: "Sıralama TL karşılığa göre büyükten küçüğe: Varlıklar sekmesi (düzenleme bitince yeniden sıralanır) ve Aylık görünüm/düzenleme (gelir ve gider tutara göre)"},
   {v: "1.7.2", d: "2026-11-30", n: "Aylık görünüm: varlıklar miktara göre değil kayıtlı sırayla gösterilir (düzenleme ekranıyla aynı sıra)"},
@@ -2144,8 +2145,39 @@ body{padding-bottom:92px}
 .kp details{margin-top:12px;font-size:.82rem;color:var(--muted)}
 .kp summary{cursor:pointer}
 .klink{background:none;border:0;color:var(--muted);font:inherit;font-size:.76rem;text-decoration:underline;cursor:pointer;padding:6px 0;margin-top:6px}
+.kr2{grid-template-columns:1fr 1fr auto}
+.kb.ktxt{width:auto;padding:0 10px;font:600 .72rem inherit;font-family:inherit}
+.kson{justify-content:flex-end}
+.kgrip{display:none}
+@media (max-width:640px){
+  .kodFab{width:52px;height:52px;min-height:0;padding:0;justify-content:center}
+  .kodFab .kt{display:none}
+  .kodPanel{left:0;right:0;bottom:0;width:auto;max-height:78vh;max-height:78dvh;border-radius:18px 18px 0 0;border-width:1px 0 0;padding:4px 14px calc(14px + env(safe-area-inset-bottom,0px))}
+  .kodPanel.kfull{top:0;max-height:none;border-radius:0;border-width:0;padding-top:calc(6px + env(safe-area-inset-top,0px))}
+  .kgrip{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:6px auto 8px;position:relative}
+  .kgrip::after{content:"";position:absolute;left:-20px;right:-20px;top:-12px;bottom:-12px}
+  .kh{margin-bottom:2px}
+  .kb{width:40px;height:40px}
+  .kb.ktxt{width:auto}
+  .kr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;padding:6px 0}
+  .kr .l{grid-column:1;grid-row:1;width:auto;font-size:.68rem;line-height:1.2}
+  .kr .v{grid-column:1;grid-row:2;font-size:.98rem}
+  .kr .kb{grid-row:1/3;margin-left:6px}
+  .kr .kb[data-act=eye]{grid-column:2}
+  .kr .kb[data-act=cp]{grid-column:3}
+  .kr2{gap:0 8px}
+  .kr2 .kr{grid-template-columns:minmax(0,1fr) auto}
+  .kr2 .kr .kb[data-act=cp]{grid-column:2}
+  .kr2 .l{width:auto}
+  .kson{display:flex}
+  .kchips{flex-wrap:nowrap;overflow-x:auto;margin:8px 0 4px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .kchip{flex:none;white-space:nowrap}
+  .kp input{font-size:16px;min-height:44px}
+  .kfull .ksave{position:sticky;bottom:0;background:var(--card);margin:12px -14px 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+  .kfull .ksave .btn{flex:1}
+}
 </style>
-<button class="kodFab" id="kodFab" type="button" aria-label="Kolay ödeme panelini aç veya kapat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Kolay ödeme</button>
+<button class="kodFab" id="kodFab" type="button" aria-label="Kolay ödeme panelini aç veya kapat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg><span class="kt">Kolay ödeme</span></button>
 <div class="kodPanel" id="kodPanel" hidden role="dialog" aria-label="Kolay ödeme"></div>
 <script type="module">
 /* ====== Kolay ödeme (v1.9.0) ======
@@ -2275,7 +2307,7 @@ function render() {
     h = head(`<button class="kb" data-act="lock" aria-label="Kilitle">${I.lock}</button>`)
       + row("Ad soyad", "ad", d.ad, false) + row("TC kimlik", "tc", d.tc, true)
       + (d.cards.length ? '<div class="kchips">' + d.cards.map((x, i) => `<button class="kchip${i === st.sel ? " on" : ""}" data-act="sel" data-i="${i}">${esc(x.et || "Kart " + (i + 1))}${x.no ? " ··" + esc(x.no.slice(-4)) : ""}</button>`).join("") + "</div>" : "")
-      + (c ? row("Kart no", "no", c.no, true, st.sel) + '<div class="kr2">' + row("Ay", "ay", c.ay, false) + row("Yıl", "yil", c.yil, false) + "</div>" + row("CVV", "cvv", c.cvv, true, st.sel)
+      + (c ? row("Kart no", "no", c.no, true, st.sel) + '<div class="kr2">' + row("Ay", "ay", c.ay, false) + row("Yıl", "yil", c.yil, false) + `<div class="kr kson"><button class="kb ktxt" data-act="cp" data-f="son" data-l="Son kullanma" aria-label="Son kullanma AA/YY kopyala"${c.ay && c.yil ? "" : " disabled"}>AA/YY</button></div>` + "</div>" + row("CVV", "cvv", c.cvv, true, st.sel)
         : '<p class="km">Henüz kart yok. Düzenle ile ekleyin.</p>')
       + '<div class="kfoot"><button class="btn" data-act="edit">Düzenle</button></div>'
       + `<p class="km" id="kst">Kopyalanan değer ${CLIP_MS / 1000} sn sonra panodan silinir.</p>`;
@@ -2290,9 +2322,10 @@ function render() {
         + `<div class="kg3"><label>Ay<input name="ay" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(c.ay)}"></label><label>Yıl<input name="yil" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(c.yil)}"></label><label>CVV<input name="cvv" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(c.cvv)}"></label></div></div>`).join("")
       + '<div class="kfoot"><button class="btn" data-act="addcard">Kart ekle</button></div>'
       + '<details><summary>PIN değiştir</summary>' + pinBox("npin1", "Yeni PIN", "npin2", "Yeni PIN tekrar").replace(/data-enter="[^"]*"/g, "") + "</details>"
-      + `<p class="ke">${esc(st.err)}</p><div class="kfoot"><button class="btn primary" data-act="save">Kaydet</button><button class="btn" data-act="cancel">İptal</button></div></div>`;
+      + `<p class="ke">${esc(st.err)}</p><div class="kfoot ksave"><button class="btn primary" data-act="save">Kaydet</button><button class="btn" data-act="cancel">İptal</button></div></div>`;
   }
-  P.innerHTML = h;
+  P.classList.toggle("kfull", st.view === "edit" || st.view === "setup");
+  P.innerHTML = '<div class="kgrip" data-act="min" aria-label="Küçült"></div>' + h;
   const f = P.querySelector("input[name=pin],input[name=pin1]"); if (f) f.focus();
 }
 const val = n => { const el = P.querySelector(`[name=${n}]`); return el ? el.value : ""; };
@@ -2370,6 +2403,7 @@ async function doSave() {
 function getVal(f) {
   if (f === "ad" || f === "tc") return st.data[f];
   const c = st.data.cards[st.sel]; if (!c) return "";
+  if (f === "son") return c.ay && c.yil ? pad2(c.ay) + "/" + String(c.yil).slice(-2) : "";
   return f === "ay" ? pad2(c.ay) : c[f];
 }
 async function copyVal(f, lab, btn) {
@@ -2419,6 +2453,9 @@ P.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if 
 P.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.matches("input[data-enter]") && e.target.dataset.enter) { e.preventDefault(); act({ dataset: { act: e.target.dataset.enter } }); }
 });
+let ty = null;
+P.addEventListener("touchstart", e => { ty = e.target.closest(".kgrip") ? e.touches[0].clientY : null; }, { passive: true });
+P.addEventListener("touchend", e => { if (ty !== null) { const dy = e.changedTouches[0].clientY - ty; ty = null; if (dy > 50) P.hidden = true; } });
 ["pointerdown", "keydown"].forEach(ev => P.addEventListener(ev, arm, true));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !P.hidden) P.hidden = true; });
 document.addEventListener("visibilitychange", () => {
