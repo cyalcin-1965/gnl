@@ -207,8 +207,9 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 .aynote{font-size:.76rem;color:var(--accent);margin:-2px 0 10px;font-weight:600}
 .ayed{display:grid;grid-template-columns:minmax(0,1fr) 112px 30px;gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
 .ayed:first-of-type{border-top:0}
-.ayed.v{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}.ayed.v .a{grid-column:1/-1}
-.ayed input,.ayed select{height:auto;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:7px 9px;font-size:.88rem}
+.ayed.v,.ayh.v{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 92px 30px}
+.ayh{display:grid;grid-template-columns:minmax(0,1fr) 112px 30px;gap:6px;padding:0 2px 4px;font-size:.7rem;color:var(--muted)}.ayh span:nth-child(2){text-align:right}.ayh.v span:nth-child(2){text-align:right}
+.ayed input,.ayed select{height:auto;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:7px 6px;font-size:.84rem;text-overflow:ellipsis}
 .ayed .n{text-align:right;font-variant-numeric:tabular-nums}
 .ayed .x{min-height:38px;width:30px}
 .cform select{height:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);padding:9px 10px;font:inherit;font-size:.95rem}
@@ -462,9 +463,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.7.0";
+const APP_VERSION = "1.7.1";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.7.1", d: "2026-11-30", n: "Aylık düzenleme: varlık satırları tek satırda (kalem, miktar, tür), sütun başlıkları eklendi"},
   {v: "1.7.0", d: "2026-11-30", n: "Yeni ay: varlıklar varsayılan olarak Varlıklar sekmesinden (güncel liste ve sıralama) alınır; kaynak aydan ya da boş seçeneği korundu"},
   {v: "1.6.2", d: "2026-11-30", n: "Girişten sonra uygulama Aylık sekmesiyle açılır; çıkışta Aylık verisi bellekten temizlenir"},
   {v: "1.6.1", d: "2026-11-30", n: "Sekme sırası: Aylık, Varlıklar, Yatırımlar"},
@@ -1472,9 +1474,10 @@ function aylRender() {
   const tb = E
     ? `<div class="aytb"><button class="btn primary" type="button" data-act="save">Kaydet</button><button class="btn" type="button" data-act="cancel">Vazgeç</button></div><div class="aynote">${E.isNew ? "Yeni ay taslağı: kaydedene kadar buluta yazılmaz." : "Düzenleme açık."} Ay değiştirmek için önce kaydet ya da vazgeç.</div>`
     : `<div class="aytb"><button class="btn" type="button" data-act="new">+ Yeni ay</button><button class="btn" type="button" data-act="edit">Düzenle</button></div>`;
-  const turOpts = cur => { cur = cur || "TRY"; return (TYPES.some(t => t.k === cur) ? TYPES : [...TYPES, {k: cur, n: cur}]).map(t => `<option value="${esc(t.k)}"${t.k === cur ? " selected" : ""}>${esc(t.n)}</option>`).join(""); };
-  const edRows = (nm, arr) => arr.map((it, i) => nm === "varlik"
-    ? `<div class="ayed v"><input class="a" data-l="${nm}" data-i="${i}" data-f="ad" placeholder="Kalem adı" value="${esc(it.ad)}"><input class="n" inputmode="decimal" data-l="${nm}" data-i="${i}" data-f="miktar" placeholder="Miktar" value="${ayNm(it.miktar)}"><select data-l="${nm}" data-i="${i}" data-f="tur" aria-label="Tür">${turOpts(it.tur)}</select><button class="x" type="button" data-del="${nm}:${i}" aria-label="Kalemi sil">×</button></div>`
+  const AY_KISA = {GRA:"Gr altın", CEY:"Çeyrek", YAR:"Yarım", TAM:"Tam", XAG:"Gr gümüş", XAU:"Ons altın", XAG_USD:"Ons gümüş", TRY:"TL", CUS:"Özel"};
+  const turOpts = cur => { cur = cur || "TRY"; return (TYPES.some(t => t.k === cur) ? TYPES : [...TYPES, {k: cur, n: cur}]).map(t => `<option value="${esc(t.k)}"${t.k === cur ? " selected" : ""}>${esc(AY_KISA[t.k] || t.k)}</option>`).join(""); };
+  const edRows = (nm, arr) => (nm === "varlik" ? '<div class="ayh v"><span>Kalem</span><span>Miktar</span><span>Tür</span><span></span></div>' : '<div class="ayh"><span>Kalem</span><span>Tutar (₺)</span><span></span></div>') + arr.map((it, i) => nm === "varlik"
+    ? `<div class="ayed v"><input data-l="${nm}" data-i="${i}" data-f="ad" placeholder="Kalem adı" value="${esc(it.ad)}"><input class="n" inputmode="decimal" data-l="${nm}" data-i="${i}" data-f="miktar" placeholder="Miktar" value="${ayNm(it.miktar)}"><select data-l="${nm}" data-i="${i}" data-f="tur" aria-label="Tür">${turOpts(it.tur)}</select><button class="x" type="button" data-del="${nm}:${i}" aria-label="Kalemi sil">×</button></div>`
     : `<div class="ayed"><input data-l="${nm}" data-i="${i}" data-f="ad" placeholder="Kalem adı" value="${esc(it.ad)}"><input class="n" inputmode="decimal" data-l="${nm}" data-i="${i}" data-f="tutar" placeholder="0" value="${ayNm(it.tutar)}"><button class="x" type="button" data-del="${nm}:${i}" aria-label="Kalemi sil">×</button></div>`).join("")
     + `<button class="btn" type="button" data-add="${nm}" style="width:100%;margin-top:8px">+ Kalem ekle</button>`;
   box.innerHTML = `
