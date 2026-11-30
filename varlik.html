@@ -463,9 +463,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.8.0";
+const APP_VERSION = "1.9.0";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.9.0", d: "2026-11-30", n: "Kolay ödeme: sağ alttaki yüzen panelde ad soyad, TC kimlik ve birden fazla kredi kartı (no, ay, yıl, CVV) tek dokunuşla kopyalanır. Veriler PIN ile cihazda AES-GCM şifrelenip Firestore veri/odeme belgesine yazılır, yedek JSON'una girmez. Pano 90 sn sonra temizlenir, 5 dk hareketsizlikte kilitlenir"},
   {v: "1.8.0", d: "2026-11-30", n: "Sıralama TL karşılığa göre büyükten küçüğe: Varlıklar sekmesi (düzenleme bitince yeniden sıralanır) ve Aylık görünüm/düzenleme (gelir ve gider tutara göre)"},
   {v: "1.7.2", d: "2026-11-30", n: "Aylık görünüm: varlıklar miktara göre değil kayıtlı sırayla gösterilir (düzenleme ekranıyla aynı sıra)"},
   {v: "1.7.1", d: "2026-11-30", n: "Aylık düzenleme: varlık satırları tek satırda (kalem, miktar, tür), sütun başlıkları eklendi"},
@@ -2110,6 +2111,324 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
     btn.disabled = true;
   }
 }
+</script>
+<style>
+body{padding-bottom:92px}
+.kodFab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px;border-radius:999px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font:600 .88rem inherit;font-family:inherit;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.kodFab[hidden]{display:none}
+.kodPanel{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:41;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+.kodPanel[hidden]{display:none}
+.locked .kodFab,.locked .kodPanel{display:none}
+.kh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.kh b{display:flex;align-items:center;gap:8px;font-size:.95rem}
+.kb{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--head);color:var(--text);cursor:pointer;padding:0;flex:none;font-family:inherit}
+.kb:hover{border-color:var(--accent);color:var(--accent)}
+.kb:disabled{opacity:.4;cursor:default}
+.kr{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.kr .l{font-size:.72rem;color:var(--muted);width:64px;flex:none}
+.kr .v{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kr .v.t{font-family:inherit}
+.kr2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.kr2 .l{width:26px}
+.kchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}
+.kchip{padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:var(--head);color:var(--muted);font:600 .76rem inherit;font-family:inherit;cursor:pointer}
+.kchip.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.km{font-size:.78rem;color:var(--muted);margin:8px 0 0;line-height:1.45}
+.ke{font-size:.8rem;color:var(--danger);margin:8px 0 0;min-height:1em}
+.kfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.kp label{display:grid;gap:4px;font-size:.78rem;color:var(--muted);margin-top:8px}
+.kp input{height:auto;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);padding:9px 10px;font:inherit;font-size:.92rem;width:100%}
+.kcard{border:1px solid var(--line);border-radius:12px;padding:4px 10px 12px;margin:12px 0 0}
+.kcr{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.kg3{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px}
+.kp details{margin-top:12px;font-size:.82rem;color:var(--muted)}
+.kp summary{cursor:pointer}
+.klink{background:none;border:0;color:var(--muted);font:inherit;font-size:.76rem;text-decoration:underline;cursor:pointer;padding:6px 0;margin-top:6px}
+</style>
+<button class="kodFab" id="kodFab" type="button" aria-label="Kolay ödeme panelini aç veya kapat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Kolay ödeme</button>
+<div class="kodPanel" id="kodPanel" hidden role="dialog" aria-label="Kolay ödeme"></div>
+<script type="module">
+/* ====== Kolay ödeme (v1.9.0) ======
+   Ad soyad, TC kimlik ve kredi kartları PIN'den türetilen anahtarla (PBKDF2 + AES-GCM) tarayıcıda şifrelenir;
+   Firestore'a yalnızca şifreli metin yazılır: veri/odeme. Yedek JSON'una girmez. */
+(() => {
+const KOD_DOC = ["veri", "odeme"];
+const ITER = 600000, IDLE_MS = 5 * 60 * 1000, CLIP_MS = 90 * 1000, HIDE_LOCK_MS = 60 * 1000, PIN_MIN = 8;
+const P = document.getElementById("kodPanel"), FAB = document.getElementById("kodFab");
+const sv = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const EYE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+const I = {
+  copy: sv('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
+  check: sv('<path d="M5 12l5 5 9-10"/>'),
+  eye: sv(EYE), eyeoff: sv(EYE + '<path d="M3 3l18 18"/>'),
+  lock: sv('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  card: sv('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>'),
+  minus: sv('<path d="M5 12h14"/>'),
+  trash: sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const K = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const emptyCard = () => ({ id: uid(), et: "", no: "", ay: "", yil: "", cvv: "" });
+const norm = d => ({
+  ad: String((d && d.ad) || ""), tc: String((d && d.tc) || ""),
+  cards: ((d && Array.isArray(d.cards)) ? d.cards : []).map(c => ({ id: c.id || uid(), et: c.et || "", no: c.no || "", ay: c.ay || "", yil: c.yil || "", cvv: c.cvv || "" }))
+});
+const fmtNo = n => String(n || "").replace(/\D/g, "").replace(/(.{4})/g, "$1 ").trim();
+const pad2 = a => (String(a).length === 1 ? "0" + a : String(a));
+
+/* --- şifreleme --- */
+const b64 = u => { let s = ""; u.forEach(c => { s += String.fromCharCode(c); }); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+async function deriveKey(pin, salt) {
+  const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function enc(key, obj) {
+  const iv = rnd(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+  return { iv: b64(iv), ct: b64(ct) };
+}
+async function dec(key, iv, ct) {
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, key, unb64(ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+/* --- doğrulama --- */
+const luhn = n => { let s = 0, alt = false; for (let i = n.length - 1; i >= 0; i--) { let d = +n[i]; if (alt) { d *= 2; if (d > 9) d -= 9; } s += d; alt = !alt; } return s % 10 === 0; };
+const tcOk = t => {
+  if (!/^[1-9]\d{10}$/.test(t)) return false;
+  const d = t.split("").map(Number);
+  const m = ((((d[0] + d[2] + d[4] + d[6] + d[8]) * 7 - (d[1] + d[3] + d[5] + d[7])) % 10) + 10) % 10;
+  return m === d[9] && d.slice(0, 10).reduce((x, y) => x + y, 0) % 10 === d[10];
+};
+function check(d) {
+  if (d.tc && !tcOk(d.tc)) return "TC kimlik numarası geçersiz.";
+  for (let i = 0; i < d.cards.length; i++) {
+    const c = d.cards[i], n = "Kart " + (i + 1) + ": ";
+    if (!(c.et || c.no || c.ay || c.yil || c.cvv)) continue;
+    if (!/^\d{13,19}$/.test(c.no) || !luhn(c.no)) return n + "kart numarası geçersiz.";
+    if (!/^\d{1,2}$/.test(c.ay) || +c.ay < 1 || +c.ay > 12) return n + "ay 1 ile 12 arasında olmalı.";
+    if (!/^(\d{2}|\d{4})$/.test(c.yil)) return n + "yıl 2 veya 4 haneli olmalı.";
+    if (c.cvv && !/^\d{3,4}$/.test(c.cvv)) return n + "CVV 3 veya 4 haneli olmalı.";
+  }
+  return "";
+}
+
+/* --- durum --- */
+const st = { view: "idle", key: null, salt: null, rev: 0, doc: null, data: null, draft: null, sel: 0, show: {}, err: "", idleT: null, clipT: null, hiddenAt: 0 };
+const fbRef = () => { const fb = window.__fb; if (!fb) throw new Error("Bulut hazır değil, birkaç saniye sonra tekrar deneyin."); return { fb, ref: fb.F.doc(fb.db, ...KOD_DOC) }; };
+const errText = e => e && e.code === "permission-denied" ? "Firestore kuralları veri/odeme belgesine izin vermiyor. Kurallara bu yolu ekleyin."
+  : e && e.code === "conflict" ? "Başka bir cihaz daha yeni veri göndermiş."
+  : (e && (e.code || e.message)) || "Bilinmeyen hata";
+
+async function persist() {
+  const { fb, ref } = fbRef();
+  const { iv, ct } = await enc(st.key, st.data), nr = st.rev + 1;
+  await fb.F.runTransaction(fb.db, async tx => {
+    const s = await tx.get(ref), cur = s.exists() ? (s.data().rev || 0) : 0;
+    if (cur !== st.rev) { const e = new Error("conflict"); e.code = "conflict"; throw e; }
+    tx.set(ref, { v: 1, kdf: "PBKDF2-SHA256-" + ITER, salt: b64(st.salt), iv, ct, rev: nr, ts: Date.now() });
+  });
+  st.rev = nr;
+}
+
+function clipClear() {
+  if (!st.clipT) return;
+  clearTimeout(st.clipT); st.clipT = null;
+  try { navigator.clipboard.writeText(" ").catch(() => {}); } catch (e) {}
+}
+function wipe() {
+  clearTimeout(st.idleT);
+  clipClear();
+  st.key = null; st.salt = null; st.data = null; st.draft = null; st.doc = null; st.show = {}; st.sel = 0; st.err = ""; st.view = "idle";
+}
+function arm() { clearTimeout(st.idleT); if (st.key) st.idleT = setTimeout(lock, IDLE_MS); }
+function lock() { wipe(); if (!P.hidden) openLoad(); }
+const flash = t => { const f = K("kst"); if (f) f.textContent = t; };
+
+/* --- görünüm --- */
+const head = extra => `<div class="kh"><b>${I.card} Kolay ödeme</b><span style="display:flex;gap:6px">${extra || ""}<button class="kb" data-act="min" aria-label="Küçült">${I.minus}</button></span></div>`;
+const maskOf = (f, v) => f === "tc" ? "•".repeat(11) : f === "no" ? "•••• •••• •••• " + v.slice(-4) : "•••";
+function row(lab, f, v, secret, ci) {
+  const k = f + (ci === undefined ? "" : ci), sh = !secret || st.show[k];
+  const disp = !v ? "—" : sh ? (f === "no" ? fmtNo(v) : v) : maskOf(f, v);
+  return `<div class="kr"><span class="l">${lab}</span><span class="v${f === "ad" ? " t" : ""}">${esc(disp)}</span>`
+    + (secret && v ? `<button class="kb" data-act="eye" data-k="${k}" aria-label="${lab} göster veya gizle">${sh ? I.eyeoff : I.eye}</button>` : "")
+    + `<button class="kb" data-act="cp" data-f="${f}" data-l="${lab}"${v ? "" : " disabled"} aria-label="${lab} kopyala">${I.copy}</button></div>`;
+}
+const pinBox = (n1, l1, n2, l2) => `<label>${l1}<input type="password" name="${n1}" autocomplete="off" data-enter="${n2 ? "" : "unlock"}"></label>`
+  + (n2 ? `<label>${l2}<input type="password" name="${n2}" autocomplete="off" data-enter="setup"></label>` : "");
+
+function render() {
+  let h = "";
+  const d = st.data;
+  if (st.view === "load") h = head() + '<p class="km">Yükleniyor…</p>';
+  else if (st.view === "busy") h = head() + `<p class="km">${esc(st.err || "Çalışıyor…")}</p>`;
+  else if (st.view === "err") h = head() + `<p class="ke">${esc(st.err)}</p><div class="kfoot"><button class="btn" data-act="retry">Tekrar dene</button></div>`;
+  else if (st.view === "setup") h = head() + '<div class="kp"><p class="km">İlk kurulum. Bilgileriniz bu PIN ile cihazda şifrelenir, Firestore\'a yalnızca şifreli hâli yazılır. PIN\'i unutursanız veriler geri getirilemez; en az ' + PIN_MIN + ' karakter, harf ve rakam karışık olması önerilir.</p>'
+    + pinBox("pin1", "PIN", "pin2", "PIN tekrar") + `<p class="ke">${esc(st.err)}</p><div class="kfoot"><button class="btn primary" data-act="setup">Oluştur</button></div></div>`;
+  else if (st.view === "pin") h = head() + '<div class="kp">' + pinBox("pin", "PIN", "", "") + `<p class="ke">${esc(st.err)}</p><div class="kfoot"><button class="btn primary" data-act="unlock">Aç</button></div><button class="klink" data-act="reset">PIN\'i unuttum, verileri sıfırla</button></div>`;
+  else if (st.view === "main") {
+    const c = d.cards[st.sel];
+    h = head(`<button class="kb" data-act="lock" aria-label="Kilitle">${I.lock}</button>`)
+      + row("Ad soyad", "ad", d.ad, false) + row("TC kimlik", "tc", d.tc, true)
+      + (d.cards.length ? '<div class="kchips">' + d.cards.map((x, i) => `<button class="kchip${i === st.sel ? " on" : ""}" data-act="sel" data-i="${i}">${esc(x.et || "Kart " + (i + 1))}${x.no ? " ··" + esc(x.no.slice(-4)) : ""}</button>`).join("") + "</div>" : "")
+      + (c ? row("Kart no", "no", c.no, true, st.sel) + '<div class="kr2">' + row("Ay", "ay", c.ay, false) + row("Yıl", "yil", c.yil, false) + "</div>" + row("CVV", "cvv", c.cvv, true, st.sel)
+        : '<p class="km">Henüz kart yok. Düzenle ile ekleyin.</p>')
+      + '<div class="kfoot"><button class="btn" data-act="edit">Düzenle</button></div>'
+      + `<p class="km" id="kst">Kopyalanan değer ${CLIP_MS / 1000} sn sonra panodan silinir.</p>`;
+  } else if (st.view === "edit") {
+    const e = st.draft;
+    h = head() + '<div class="kp">'
+      + `<label>Ad soyad<input name="ad" autocomplete="off" value="${esc(e.ad)}"></label>`
+      + `<label>TC kimlik<input name="tc" inputmode="numeric" maxlength="11" autocomplete="off" value="${esc(e.tc)}"></label>`
+      + e.cards.map((c, i) => `<div class="kcard" data-id="${c.id}"><div class="kcr"><b>Kart ${i + 1}</b><button class="kb" data-act="delcard" data-id="${c.id}" aria-label="Kartı sil">${I.trash}</button></div>`
+        + `<label>Kart adı<input name="et" autocomplete="off" placeholder="örn. Garanti" value="${esc(c.et)}"></label>`
+        + `<label>Kart numarası<input name="no" inputmode="numeric" maxlength="23" autocomplete="off" value="${esc(fmtNo(c.no))}"></label>`
+        + `<div class="kg3"><label>Ay<input name="ay" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(c.ay)}"></label><label>Yıl<input name="yil" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(c.yil)}"></label><label>CVV<input name="cvv" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(c.cvv)}"></label></div></div>`).join("")
+      + '<div class="kfoot"><button class="btn" data-act="addcard">Kart ekle</button></div>'
+      + '<details><summary>PIN değiştir</summary>' + pinBox("npin1", "Yeni PIN", "npin2", "Yeni PIN tekrar").replace(/data-enter="[^"]*"/g, "") + "</details>"
+      + `<p class="ke">${esc(st.err)}</p><div class="kfoot"><button class="btn primary" data-act="save">Kaydet</button><button class="btn" data-act="cancel">İptal</button></div></div>`;
+  }
+  P.innerHTML = h;
+  const f = P.querySelector("input[name=pin],input[name=pin1]"); if (f) f.focus();
+}
+const val = n => { const el = P.querySelector(`[name=${n}]`); return el ? el.value : ""; };
+function readEdit() {
+  const dg = s => s.replace(/\D/g, "");
+  const d = { ad: val("ad").trim(), tc: dg(val("tc")), cards: [] };
+  P.querySelectorAll(".kcard").forEach(el => {
+    const g = n => el.querySelector(`[name=${n}]`).value.trim();
+    d.cards.push({ id: el.dataset.id, et: g("et"), no: dg(g("no")), ay: dg(g("ay")), yil: dg(g("yil")), cvv: dg(g("cvv")) });
+  });
+  return d;
+}
+const busy = async t => { st.view = "busy"; st.err = t; render(); await new Promise(r => setTimeout(r, 30)); st.err = ""; };
+
+/* --- işlemler --- */
+async function openLoad() {
+  st.view = "load"; render();
+  try {
+    const { fb, ref } = fbRef();
+    const s = await fb.F.getDoc(ref);
+    if (!s.exists()) { st.doc = null; st.view = "setup"; }
+    else { st.doc = s.data(); st.rev = st.doc.rev || 0; st.view = "pin"; }
+  } catch (e) { st.err = errText(e); st.view = "err"; }
+  render();
+}
+async function doSetup() {
+  const a = val("pin1"), b = val("pin2");
+  if (a.length < PIN_MIN) { st.err = "PIN en az " + PIN_MIN + " karakter olmalı."; render(); return; }
+  if (a !== b) { st.err = "PIN'ler aynı değil."; render(); return; }
+  await busy("Anahtar üretiliyor…");
+  try {
+    st.salt = rnd(16); st.key = await deriveKey(a, st.salt); st.data = { ad: "", tc: "", cards: [] }; st.rev = 0;
+    await persist();
+    st.draft = { ad: "", tc: "", cards: [emptyCard()] }; st.view = "edit"; arm();
+  } catch (e) { st.key = null; st.err = errText(e); st.view = "setup"; }
+  render();
+}
+async function doUnlock() {
+  const pin = val("pin");
+  if (!pin) { st.err = "PIN girin."; render(); return; }
+  await busy("PIN doğrulanıyor…");
+  try {
+    const salt = unb64(st.doc.salt), key = await deriveKey(pin, salt);
+    const data = await dec(key, st.doc.iv, st.doc.ct);
+    st.salt = salt; st.key = key; st.data = norm(data); st.sel = 0; st.show = {}; st.view = "main"; arm();
+  } catch (e) { st.err = e && e.name === "OperationError" ? "PIN yanlış." : errText(e); st.view = "pin"; }
+  render();
+}
+async function doSave() {
+  const d = readEdit(); st.draft = d;
+  const er = check(d);
+  if (er) { st.err = er; render(); return; }
+  d.cards = d.cards.filter(c => c.et || c.no || c.ay || c.yil || c.cvv);
+  const n1 = val("npin1"), n2 = val("npin2");
+  let nk = null, ns = null;
+  if (n1 || n2) {
+    if (n1.length < PIN_MIN) { st.err = "Yeni PIN en az " + PIN_MIN + " karakter olmalı."; render(); return; }
+    if (n1 !== n2) { st.err = "Yeni PIN'ler aynı değil."; render(); return; }
+    await busy("Anahtar üretiliyor…");
+    ns = rnd(16); nk = await deriveKey(n1, ns);
+  }
+  const prev = { key: st.key, salt: st.salt, data: st.data };
+  if (nk) { st.key = nk; st.salt = ns; }
+  st.data = d;
+  try {
+    await persist();
+    st.sel = Math.min(st.sel, Math.max(0, d.cards.length - 1)); st.draft = null; st.show = {}; st.view = "main"; st.err = "";
+  } catch (e) {
+    st.key = prev.key; st.salt = prev.salt; st.data = prev.data;
+    if (e && e.code === "conflict") { wipe(); st.err = ""; await openLoad(); st.err = "Başka cihaz daha yeni veri göndermiş; PIN ile yeniden açın."; }
+    else { st.view = "edit"; st.err = "Kaydedilemedi: " + errText(e); }
+  }
+  render();
+}
+function getVal(f) {
+  if (f === "ad" || f === "tc") return st.data[f];
+  const c = st.data.cards[st.sel]; if (!c) return "";
+  return f === "ay" ? pad2(c.ay) : c[f];
+}
+async function copyVal(f, lab, btn) {
+  const t = getVal(f); if (!t) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; }
+  catch (e) {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;top:-999px"; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch (e2) {} ta.remove();
+  }
+  if (ok) {
+    clearTimeout(st.clipT); st.clipT = setTimeout(() => { st.clipT = null; try { navigator.clipboard.writeText(" ").catch(() => {}); } catch (e) {} }, CLIP_MS);
+    flash(lab + " kopyalandı. Pano " + CLIP_MS / 1000 + " sn sonra temizlenir.");
+    if (btn) { btn.innerHTML = I.check; setTimeout(() => { btn.innerHTML = I.copy; }, 1200); }
+  } else flash("Kopyalanamadı.");
+}
+async function act(b) {
+  const a = b.dataset.act;
+  if (a === "min") P.hidden = true;
+  else if (a === "eye") { st.show[b.dataset.k] = !st.show[b.dataset.k]; render(); }
+  else if (a === "cp") copyVal(b.dataset.f, b.dataset.l, b);
+  else if (a === "sel") { st.sel = +b.dataset.i; render(); }
+  else if (a === "edit") { st.draft = JSON.parse(JSON.stringify(st.data)); if (!st.draft.cards.length) st.draft.cards.push(emptyCard()); st.err = ""; st.view = "edit"; render(); }
+  else if (a === "cancel") { st.draft = null; st.err = ""; st.view = "main"; render(); }
+  else if (a === "addcard") { st.draft = readEdit(); st.draft.cards.push(emptyCard()); st.err = ""; render(); }
+  else if (a === "delcard") { st.draft = readEdit(); if (confirm("Bu kart silinsin mi?")) st.draft.cards = st.draft.cards.filter(c => c.id !== b.dataset.id); render(); }
+  else if (a === "save") doSave();
+  else if (a === "setup") doSetup();
+  else if (a === "unlock") doUnlock();
+  else if (a === "lock") lock();
+  else if (a === "retry") openLoad();
+  else if (a === "reset") {
+    if (!confirm("Kayıtlı tüm kart ve kimlik bilgileri kalıcı olarak silinecek. Devam edilsin mi?")) return;
+    try { const { fb, ref } = fbRef(); await fb.F.deleteDoc(ref); st.doc = null; st.err = ""; st.view = "setup"; }
+    catch (e) { st.err = "Silinemedi: " + errText(e); }
+    render();
+  }
+}
+
+/* --- olaylar --- */
+FAB.addEventListener("click", () => {
+  if (!P.hidden) { P.hidden = true; return; }
+  P.hidden = false;
+  if (st.view === "idle" || st.view === "err") openLoad(); else { render(); arm(); }
+});
+P.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b); });
+P.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches("input[data-enter]") && e.target.dataset.enter) { e.preventDefault(); act({ dataset: { act: e.target.dataset.enter } }); }
+});
+["pointerdown", "keydown"].forEach(ev => P.addEventListener(ev, arm, true));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !P.hidden) P.hidden = true; });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) st.hiddenAt = Date.now();
+  else if (st.key && st.hiddenAt && Date.now() - st.hiddenAt > HIDE_LOCK_MS) lock();
+});
+new MutationObserver(() => { if (document.body.classList.contains("locked")) { wipe(); P.hidden = true; P.innerHTML = ""; } })
+  .observe(document.body, { attributes: true, attributeFilter: ["class"] });
+window.__kod = { st, check, tcOk, luhn };
+})();
 </script>
 </body>
 </html>
