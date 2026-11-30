@@ -462,9 +462,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.6.2";
+const APP_VERSION = "1.7.0";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.7.0", d: "2026-11-30", n: "Yeni ay: varlıklar varsayılan olarak Varlıklar sekmesinden (güncel liste ve sıralama) alınır; kaynak aydan ya da boş seçeneği korundu"},
   {v: "1.6.2", d: "2026-11-30", n: "Girişten sonra uygulama Aylık sekmesiyle açılır; çıkışta Aylık verisi bellekten temizlenir"},
   {v: "1.6.1", d: "2026-11-30", n: "Sekme sırası: Aylık, Varlıklar, Yatırımlar"},
   {v: "1.6.0", d: "2026-11-30", n: "Aylık sekmesi: Yeni ay (önceki aydan kopyalar, taslak olarak açılır) ve ay düzenleme (kalem ekle/sil/düzenle, onaylı kayıt, çakışma korumalı). Sürüm numarası 1.5.0 kaydıyla uyumlu hale getirildi"},
@@ -1536,19 +1537,22 @@ function aylNewOpen() {
   if (mo > 12) { mo = 1; y++; }
   const key = (yy, mm) => yy + "-" + String(mm).padStart(2, "0");
   const prev = kk => ks.filter(q => q < kk).pop() || "";
-  const body = `<p>Seçtiğin aya, kaynak ayın kalemleri kopyalanır. Tutarları sonra güncellersin; kaydedene kadar buluta yazılmaz.</p>
+  const vTab = varRows.filter(r => r.t && numLoose(r.amt)).map(r => ({ad: r.note || "", tur: r.t, miktar: numLoose(r.amt)}));
+  const body = `<p>Gelir ve gider kalemleri seçtiğin aydan kopyalanır. Varlıklar, Varlıklar sekmesindeki güncel liste ve sıralamayla gelir. Tutarları sonra güncellersin; kaydedene kadar buluta yazılmaz.</p>
     <div class="cform">
       <label>Ay<select id="ayNM">${AY_MN.map((n, i) => `<option value="${i + 1}"${i + 1 === mo ? " selected" : ""}>${n}</option>`).join("")}</select></label>
       <label>Yıl<select id="ayNY">${[y - 1, y, y + 1].map(v => `<option${v === y ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-      <label>Kalemlerin kopyalanacağı ay<select id="ayNS"><option value="">Boş başla</option>${[...ks].reverse().map(q => `<option value="${q}"${q === prev(key(y, mo)) ? " selected" : ""}>${ayLbl(q)}</option>`).join("")}</select></label>
+      <label>Gelir ve gider kalemlerinin kopyalanacağı ay<select id="ayNS"><option value="">Boş başla</option>${[...ks].reverse().map(q => `<option value="${q}"${q === prev(key(y, mo)) ? " selected" : ""}>${ayLbl(q)}</option>`).join("")}</select></label>
+      <label>Varlıklar<select id="ayNV"><option value="tab"${vTab.length ? " selected" : ""}>Varlıklar sekmesinden (${vTab.length} kalem)</option><option value="src"${vTab.length ? "" : " selected"}>Kaynak aydan</option><option value="none">Boş başla</option></select></label>
       <div id="ayNE" style="font-size:.78rem;color:var(--danger);min-height:1em"></div>
     </div>`;
   ayBox("Yeni ay", body, [
     {t: "Oluştur", p: true, fn: () => {
       const kk = key(+$("ayNY").value, +$("ayNM").value);
       if (d[kk]) { $("ayNE").textContent = ayLbl(kk) + " zaten var. Ay seçiciden açıp Düzenle'yi kullan."; return false; }
-      const src = $("ayNS").value, base = src && d[src] ? ayPick(d[src]) : ayPick(null);
-      AYL.ed = {key: kk, isNew: true, orig: null, draft: ayClone(base)};
+      const src = $("ayNS").value, base = src && d[src] ? ayPick(d[src]) : ayPick(null), vs = $("ayNV").value;
+      const varlik = vs === "tab" ? vTab : vs === "none" ? [] : base.varlik;
+      AYL.ed = {key: kk, isNew: true, orig: null, draft: ayClone({gelir: base.gelir, gider: base.gider, varlik})};
       AYL.sel = kk; $("aylMsg").textContent = ""; aylRender();
     }},
     {t: "Vazgeç"}
