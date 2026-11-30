@@ -203,6 +203,15 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 .ayrow:first-of-type{border-top:0}.ayrow small{display:block;color:var(--muted);font-size:.72rem}.ayrow b{white-space:nowrap;font-weight:600;text-align:right}
 .aycard summary{cursor:pointer;display:flex;justify-content:space-between;font-weight:600;font-size:.92rem}
 .aypos{color:var(--success)}.ayneg{color:var(--danger)}
+.aytb{display:flex;gap:8px;margin:0 0 10px}.aytb .btn{flex:1;min-height:40px}
+.aynote{font-size:.76rem;color:var(--accent);margin:-2px 0 10px;font-weight:600}
+.ayed{display:grid;grid-template-columns:minmax(0,1fr) 112px 30px;gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+.ayed:first-of-type{border-top:0}
+.ayed.v{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}.ayed.v .a{grid-column:1/-1}
+.ayed input,.ayed select{height:auto;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:7px 9px;font-size:.88rem}
+.ayed .n{text-align:right;font-variant-numeric:tabular-nums}
+.ayed .x{min-height:38px;width:30px}
+.cform select{height:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);padding:9px 10px;font:inherit;font-size:.95rem}
 </style>
 </head>
 <body class="locked">
@@ -443,11 +452,20 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
   </div>
 </div>
 
+<div class="box" id="boxAy" hidden>
+  <div class="boxin" style="max-width:420px;max-height:88vh;overflow:auto">
+    <b id="ayBoxT"></b>
+    <div id="ayBoxB"></div>
+    <div class="actions" id="ayBoxA"></div>
+  </div>
+</div>
+
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.6.0";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.6.0", d: "2026-11-30", n: "Aylık sekmesi: Yeni ay (önceki aydan kopyalar, taslak olarak açılır) ve ay düzenleme (kalem ekle/sil/düzenle, onaylı kayıt, çakışma korumalı). Sürüm numarası 1.5.0 kaydıyla uyumlu hale getirildi"},
   {v: "1.5.0", d: "2026-11-30", n: "Aylık sekmesi (salt okunur): aylik/YYYY-MM belgelerinden son 7 ay gelir/gider grafiği, ay seçici, güncel kurla varlık toplamı"},
   {v: "1.4.0", d: "2026-11-29", n: "Bulut tek kaynak: girişsiz veri gösterilmez, cihazda veri saklanmaz, çakışma koruması"},
   {v: "1.3.0", d: "2026-11-29", n: "Firebase bulut senkronu: yalnızca cyalcin1965@gmail.com ile Google girişi, veriler Firestore'da"},
@@ -1430,8 +1448,9 @@ async function aylOpen() {
 }
 window.aylOpen = aylOpen;
 function aylRender() {
-  const d = AYL.data, box = $("aylBody");
-  if (!d || !AYL.sel) { box.innerHTML = ""; return; }
+  const d0 = AYL.data, box = $("aylBody"), E = AYL.ed;
+  if (!d0 || !AYL.sel) { box.innerHTML = ""; return; }
+  const d = E ? Object.assign({}, d0, {[E.key]: Object.assign({}, d0[E.key] || {}, E.draft)}) : d0;
   AYL.sig = JSON.stringify(rates);
   const ks = Object.keys(d).sort(), l7 = ks.slice(-7), k = AYL.sel, m = d[k];
   const gl = l7.map(q => aySum(d[q].gelir)), xl = l7.map(q => aySum(d[q].gider));
@@ -1446,24 +1465,183 @@ function aylRender() {
     return `<div class="ayrow"><span>${esc(i.ad)}<small>${ayN(i.miktar)} ${AY_TUR[i.tur] || esc(i.tur)}</small></span><b>${v == null ? "—" : ayN(v) + " ₺"}</b></div>`;
   }).join("");
   const oz = (m.ozet || []).length ? `<div style="color:var(--muted);font-size:.74rem;margin-top:8px">O günkü kendi özetin: ${m.ozet.map(i => ayN(i.tutar) + (i.tur === "USD" ? " $" : " ₺")).join(" · ")}</div>` : "";
+  const tb = E
+    ? `<div class="aytb"><button class="btn primary" type="button" data-act="save">Kaydet</button><button class="btn" type="button" data-act="cancel">Vazgeç</button></div><div class="aynote">${E.isNew ? "Yeni ay taslağı: kaydedene kadar buluta yazılmaz." : "Düzenleme açık."} Ay değiştirmek için önce kaydet ya da vazgeç.</div>`
+    : `<div class="aytb"><button class="btn" type="button" data-act="new">+ Yeni ay</button><button class="btn" type="button" data-act="edit">Düzenle</button></div>`;
+  const turOpts = cur => { cur = cur || "TRY"; return (TYPES.some(t => t.k === cur) ? TYPES : [...TYPES, {k: cur, n: cur}]).map(t => `<option value="${esc(t.k)}"${t.k === cur ? " selected" : ""}>${esc(t.n)}</option>`).join(""); };
+  const edRows = (nm, arr) => arr.map((it, i) => nm === "varlik"
+    ? `<div class="ayed v"><input class="a" data-l="${nm}" data-i="${i}" data-f="ad" placeholder="Kalem adı" value="${esc(it.ad)}"><input class="n" inputmode="decimal" data-l="${nm}" data-i="${i}" data-f="miktar" placeholder="Miktar" value="${ayNm(it.miktar)}"><select data-l="${nm}" data-i="${i}" data-f="tur" aria-label="Tür">${turOpts(it.tur)}</select><button class="x" type="button" data-del="${nm}:${i}" aria-label="Kalemi sil">×</button></div>`
+    : `<div class="ayed"><input data-l="${nm}" data-i="${i}" data-f="ad" placeholder="Kalem adı" value="${esc(it.ad)}"><input class="n" inputmode="decimal" data-l="${nm}" data-i="${i}" data-f="tutar" placeholder="0" value="${ayNm(it.tutar)}"><button class="x" type="button" data-del="${nm}:${i}" aria-label="Kalemi sil">×</button></div>`).join("")
+    + `<button class="btn" type="button" data-add="${nm}" style="width:100%;margin-top:8px">+ Kalem ekle</button>`;
   box.innerHTML = `
     <div class="aycard"><div style="display:flex;justify-content:space-between;font-weight:600;font-size:.92rem"><span>Son 7 ay</span><span style="font-size:.72rem;font-weight:400;color:var(--muted)"><span class="aypos">■</span> gelir &nbsp;<span class="ayneg">■</span> gider</span></div>
       <div class="aybars">${l7.map((q, i) => `<button class="aybar${q === k ? " on" : ""}" data-k="${q}"><span class="pair">${bar(gl[i]).replace('class=""', 'class="g"')}${bar(xl[i]).replace('class=""', 'class="x"')}</span>${AY_MN[+q.slice(5) - 1].slice(0, 3)}</button>`).join("")}</div>
       ${gl.some(v => v > cap) ? '<div style="color:var(--muted);font-size:.72rem">▲ Çubuk kesildi, gerçek değer ayın içinde.</div>' : ""}</div>
-    <select class="aysel" id="aylSel" aria-label="Ay seç">${[...ks].reverse().map(q => `<option value="${q}"${q === k ? " selected" : ""}>${ayLbl(q)}</option>`).join("")}</select>
+    ${tb}
+    <select class="aysel" id="aylSel" aria-label="Ay seç"${E ? " disabled" : ""}>${[...ks].reverse().map(q => `<option value="${q}"${q === k ? " selected" : ""}>${ayLbl(q)}${E && E.isNew && q === E.key ? " (taslak)" : ""}</option>`).join("")}</select>
     <div class="aygrid">
-      <div><small>Gelir</small><b class="aypos">${ayN(g)} ₺</b></div>
-      <div><small>Gider</small><b class="ayneg">${ayN(x)} ₺</b></div>
-      <div><small>Net</small><b class="${net < 0 ? "ayneg" : "aypos"}">${net < 0 ? "−" : "+"}${ayN(Math.abs(net))} ₺</b></div>
-      <div><small>Varlık, güncel kurla</small><b>${ayN(s)} ₺${miss ? "*" : ""}</b></div>
+      <div><small>Gelir</small><b class="aypos" id="aylG">${ayN(g)} ₺</b></div>
+      <div><small>Gider</small><b class="ayneg" id="aylX">${ayN(x)} ₺</b></div>
+      <div><small>Net</small><b id="aylN" class="${net < 0 ? "ayneg" : "aypos"}">${net < 0 ? "−" : "+"}${ayN(Math.abs(net))} ₺</b></div>
+      <div><small>Varlık, güncel kurla</small><b id="aylV">${ayN(s)} ₺${miss ? "*" : ""}</b></div>
     </div>
-    <details class="aycard" open><summary><span>Gelir</span><span>${ayN(g)} ₺</span></summary>${lst(sorted(m.gelir, "tutar"), "")}</details>
+    ${E ? "" : `    <details class="aycard" open><summary><span>Gelir</span><span>${ayN(g)} ₺</span></summary>${lst(sorted(m.gelir, "tutar"), "")}</details>
     <details class="aycard" open><summary><span>Gider</span><span>${ayN(x)} ₺</span></summary>${lst(sorted(m.gider, "tutar"), "")}</details>
-    <details class="aycard" open><summary><span>Varlık</span><span>${ayN(s)} ₺</span></summary>${vrows || '<div class="ayrow"><span style="color:var(--muted)">Kayıt yok</span></div>'}${oz}${miss ? '<div style="color:var(--muted);font-size:.72rem;margin-top:6px">* ' + miss + ' kalemin kuru yok, toplama girmedi.</div>' : ""}</details>`;
+    <details class="aycard" open><summary><span>Varlık</span><span>${ayN(s)} ₺</span></summary>${vrows || '<div class="ayrow"><span style="color:var(--muted)">Kayıt yok</span></div>'}${oz}${miss ? '<div style="color:var(--muted);font-size:.72rem;margin-top:6px">* ' + miss + ' kalemin kuru yok, toplama girmedi.</div>' : ""}</details>`}
+    ${E ? `    <details class="aycard" open><summary><span>Gelir</span><span id="aylTG">${ayN(g)} ₺</span></summary>${edRows("gelir", m.gelir || [])}</details>
+    <details class="aycard" open><summary><span>Gider</span><span id="aylTX">${ayN(x)} ₺</span></summary>${edRows("gider", m.gider || [])}</details>
+    <details class="aycard" open><summary><span>Varlık</span><span id="aylTV">${ayN(s)} ₺${miss ? "*" : ""}</span></summary>${edRows("varlik", m.varlik || [])}${miss ? '<div style="color:var(--muted);font-size:.72rem;margin-top:6px">* Kuru olmayan kalemler toplama girmez.</div>' : ""}</details>` : ""}`;
 }
-$("aylBody").addEventListener("click", e => { const b = e.target.closest(".aybar"); if (b) { AYL.sel = b.dataset.k; aylRender(); } });
-$("aylBody").addEventListener("change", e => { if (e.target.id === "aylSel") { AYL.sel = e.target.value; aylRender(); } });
-setInterval(() => { if (AYL.data && !$("aylView").hidden && AYL.sig !== JSON.stringify(rates)) aylRender(); }, 2000);
+
+// ---- Aylık: Yeni ay + düzenleme (yazma yalnızca aylik/YYYY-MM; onaylı, çakışma korumalı) ----
+const ayPick = m => ({gelir: (m && m.gelir) || [], gider: (m && m.gider) || [], varlik: (m && m.varlik) || []});
+const aySig = o => JSON.stringify([o.gelir, o.gider, o.varlik]);
+const ayNm = v => v ? String(v).replace(".", ",") : "";
+const ayParse = v => {
+  let s = String(v || "").trim().replace(/\s/g, "");
+  if (!s) return 0;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  const x = parseFloat(s); return isFinite(x) ? x : 0;
+};
+const ayClone = o => JSON.parse(JSON.stringify(o));
+const ayKeys = () => Object.keys(AYL.data || {}).sort();
+function ayBox(t, body, btns) {
+  $("ayBoxT").textContent = t; $("ayBoxB").innerHTML = body;
+  const a = $("ayBoxA"); a.innerHTML = "";
+  btns.forEach(b => {
+    const el = document.createElement("button");
+    el.type = "button"; el.className = "btn" + (b.p ? " primary" : ""); el.textContent = b.t;
+    el.onclick = () => { const r = b.fn ? b.fn() : undefined; if (r !== false) $("boxAy").hidden = true; };
+    a.appendChild(el);
+  });
+  $("boxAy").hidden = false;
+}
+function aylTot() {
+  const E = AYL.ed; if (!E) return;
+  const m = E.draft, g = aySum(m.gelir), x = aySum(m.gider), {s, miss} = ayVar(m), net = g - x;
+  const set = (id, t, c) => { const el = $(id); if (el) { el.textContent = t; if (c) el.className = c; } };
+  set("aylG", ayN(g) + " ₺"); set("aylX", ayN(x) + " ₺");
+  set("aylN", (net < 0 ? "−" : "+") + ayN(Math.abs(net)) + " ₺", net < 0 ? "ayneg" : "aypos");
+  set("aylV", ayN(s) + " ₺" + (miss ? "*" : ""));
+  set("aylTG", ayN(g) + " ₺"); set("aylTX", ayN(x) + " ₺"); set("aylTV", ayN(s) + " ₺" + (miss ? "*" : ""));
+}
+function aylNewOpen() {
+  const d = AYL.data; if (!d || AYL.ed) return;
+  const ks = ayKeys(), last = ks[ks.length - 1] || "", now = new Date();
+  let y = last ? +last.slice(0, 4) : now.getFullYear(), mo = last ? +last.slice(5) + 1 : now.getMonth() + 1;
+  if (mo > 12) { mo = 1; y++; }
+  const key = (yy, mm) => yy + "-" + String(mm).padStart(2, "0");
+  const prev = kk => ks.filter(q => q < kk).pop() || "";
+  const body = `<p>Seçtiğin aya, kaynak ayın kalemleri kopyalanır. Tutarları sonra güncellersin; kaydedene kadar buluta yazılmaz.</p>
+    <div class="cform">
+      <label>Ay<select id="ayNM">${AY_MN.map((n, i) => `<option value="${i + 1}"${i + 1 === mo ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>Yıl<select id="ayNY">${[y - 1, y, y + 1].map(v => `<option${v === y ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label>Kalemlerin kopyalanacağı ay<select id="ayNS"><option value="">Boş başla</option>${[...ks].reverse().map(q => `<option value="${q}"${q === prev(key(y, mo)) ? " selected" : ""}>${ayLbl(q)}</option>`).join("")}</select></label>
+      <div id="ayNE" style="font-size:.78rem;color:var(--danger);min-height:1em"></div>
+    </div>`;
+  ayBox("Yeni ay", body, [
+    {t: "Oluştur", p: true, fn: () => {
+      const kk = key(+$("ayNY").value, +$("ayNM").value);
+      if (d[kk]) { $("ayNE").textContent = ayLbl(kk) + " zaten var. Ay seçiciden açıp Düzenle'yi kullan."; return false; }
+      const src = $("ayNS").value, base = src && d[src] ? ayPick(d[src]) : ayPick(null);
+      AYL.ed = {key: kk, isNew: true, orig: null, draft: ayClone(base)};
+      AYL.sel = kk; $("aylMsg").textContent = ""; aylRender();
+    }},
+    {t: "Vazgeç"}
+  ]);
+}
+function aylEditStart() {
+  const d = AYL.data, k = AYL.sel; if (!d || !d[k] || AYL.ed) return;
+  const m = ayPick(d[k]);
+  AYL.ed = {key: k, isNew: false, orig: aySig(m), draft: ayClone(m)};
+  $("aylMsg").textContent = ""; aylRender();
+}
+function aylEditAsk() {
+  const ks = ayKeys(), k = AYL.sel; if (!AYL.data || !AYL.data[k] || AYL.ed) return;
+  if (k !== ks[ks.length - 1]) ayBox(ayLbl(k) + " eski bir ay", "<p>Geçmiş kaydı değiştirmek istediğine emin misin? Kaydedene kadar buluta yazılmaz.</p>", [{t: "Düzenle", p: true, fn: aylEditStart}, {t: "Vazgeç"}]);
+  else aylEditStart();
+}
+function aylCancel() {
+  const E = AYL.ed; if (!E) return;
+  const go = () => { AYL.ed = null; if (E.isNew) { const ks = ayKeys(); AYL.sel = ks[ks.length - 1]; } $("aylMsg").textContent = ""; aylRender(); };
+  if (!E.isNew && aySig(E.draft) === E.orig) go();
+  else ayBox("Değişiklikler atılsın mı?", "<p>Kaydedilmemiş değişiklikler silinecek.</p>", [{t: "Evet, at", fn: go}, {t: "Düzenlemeye dön", p: true}]);
+}
+function aylClean(dr) {
+  const cl = (a, f) => (a || []).filter(i => String(i.ad || "").trim() || +i[f]).map(i => Object.assign({}, i, {[f]: +i[f] || 0, ad: i.ad || ""}));
+  return {gelir: cl(dr.gelir, "tutar"), gider: cl(dr.gider, "tutar"), varlik: cl(dr.varlik, "miktar")};
+}
+function aylSaveAsk() {
+  const E = AYL.ed; if (!E) return;
+  const c = aylClean(E.draft), old = E.isNew ? null : ayPick(AYL.data[E.key]);
+  if (!E.isNew && aySig(c) === aySig(old)) { AYL.ed = null; aylRender(); $("aylMsg").textContent = "Değişiklik yok."; return; }
+  const ln = (t, n, o, money) => `<div class="ayrow"><span>${t}</span><b>${old ? (money ? ayN(aySum(o)) + " → " : o.length + " → ") : ""}${money ? ayN(aySum(n)) + " ₺ · " + (old ? o.length + " → " : "") + n.length + " kalem" : n.length + " kalem"}</b></div>`;
+  const body = `<p>${E.isNew ? "Yeni belge oluşturulacak: aylik/" + E.key : "aylik/" + E.key + " güncellenecek. Yalnızca gelir, gider ve varlık yazılır; özet ve diğer alanlara dokunulmaz."}</p>`
+    + ln("Gelir", c.gelir, old && old.gelir, true) + ln("Gider", c.gider, old && old.gider, true) + ln("Varlık", c.varlik, old && old.varlik, false);
+  ayBox(ayLbl(E.key) + " kaydedilsin mi?", body, [{t: "Kaydet", p: true, fn: () => { aylSave(c); }}, {t: "Geri dön"}]);
+}
+async function aylSave(c) {
+  const E = AYL.ed, fb = window.__fb, msg = $("aylMsg");
+  if (!E || AYL.saving) return;
+  if (!fb) { msg.textContent = "Bulut bağlantısı hazır değil."; return; }
+  AYL.saving = true; msg.textContent = "Kaydediliyor…";
+  const ref = fb.F.doc(fb.db, "aylik", E.key);
+  try {
+    await fb.F.runTransaction(fb.db, async tx => {
+      const snap = await tx.get(ref);
+      const bad = E.isNew ? snap.exists() : (!snap.exists() || aySig(ayPick(snap.data())) !== E.orig);
+      if (bad) { const er = new Error("conflict"); er.code = "conflict"; throw er; }
+      tx.set(ref, c, {merge: true});
+    });
+    AYL.data[E.key] = Object.assign({}, AYL.data[E.key] || {}, c);
+    AYL.ed = null; AYL.sel = E.key; aylRender(); msg.textContent = "Kaydedildi · " + ayLbl(E.key);
+  } catch (e) {
+    msg.textContent = e.code === "conflict" ? "Bu ay başka yerden değişmiş, yazılmadı. Sekmeyi yenileyip tekrar dene." : "Kaydedilemedi: " + (e.code || e.message);
+  }
+  AYL.saving = false;
+}
+$("ayBoxB").addEventListener("change", e => {
+  if (e.target.id !== "ayNM" && e.target.id !== "ayNY") return;
+  const kk = $("ayNY").value + "-" + String($("ayNM").value).padStart(2, "0");
+  $("ayNS").value = ayKeys().filter(q => q < kk).pop() || ""; $("ayNE").textContent = "";
+});
+$("aylBody").addEventListener("click", e => {
+  const b = e.target.closest(".aybar");
+  if (b) { if (AYL.ed) { $("aylMsg").textContent = "Önce kaydet ya da vazgeç."; return; } AYL.sel = b.dataset.k; aylRender(); return; }
+  const a = e.target.closest("[data-act]");
+  if (a) { const f = {new: aylNewOpen, edit: aylEditAsk, save: aylSaveAsk, cancel: aylCancel}[a.dataset.act]; if (f) f(); return; }
+  if (!AYL.ed) return;
+  const del = e.target.closest("[data-del]");
+  if (del) { const [l, i] = del.dataset.del.split(":"); AYL.ed.draft[l].splice(+i, 1); aylRender(); return; }
+  const add = e.target.closest("[data-add]");
+  if (add) {
+    const l = add.dataset.add;
+    AYL.ed.draft[l].push(l === "varlik" ? {ad: "", tur: "TRY", miktar: 0} : {ad: "", tutar: 0});
+    aylRender();
+    const ins = $("aylBody").querySelectorAll(`input[data-l="${l}"][data-f="ad"]`);
+    if (ins.length) ins[ins.length - 1].focus();
+  }
+});
+$("aylBody").addEventListener("input", e => {
+  const el = e.target, E = AYL.ed;
+  if (!E || !el.dataset.l || el.tagName === "SELECT") return;
+  const it = E.draft[el.dataset.l][+el.dataset.i]; if (!it) return;
+  const f = el.dataset.f;
+  it[f] = f === "ad" ? el.value : ayParse(el.value);
+  aylTot();
+});
+$("aylBody").addEventListener("focusout", e => {
+  const el = e.target, E = AYL.ed;
+  if (!E || !el.dataset || !el.dataset.l || el.tagName === "SELECT" || el.dataset.f === "ad") return;
+  const it = E.draft[el.dataset.l][+el.dataset.i]; if (it) el.value = ayNm(it[el.dataset.f]);
+});
+$("aylBody").addEventListener("change", e => {
+  const el = e.target;
+  if (el.id === "aylSel") { if (AYL.ed) return; AYL.sel = el.value; aylRender(); return; }
+  if (AYL.ed && el.tagName === "SELECT" && el.dataset.f === "tur") { AYL.ed.draft[el.dataset.l][+el.dataset.i].tur = el.value; aylTot(); }
+});
+setInterval(() => { if (AYL.data && !AYL.ed && !$("aylView").hidden && AYL.sig !== JSON.stringify(rates)) aylRender(); }, 2000);
 
 try { if (localStorage.getItem("yatirim-main-tab") === "var") showMain("var"); } catch(e) {}
 
