@@ -188,6 +188,21 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 .locked .wrap{display:none}
 .lockin{width:100%;max-width:380px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 22px}
 .empty{padding:22px 10px;text-align:center;color:var(--muted);font-size:.9rem}
+.aybars{display:flex;gap:6px;align-items:flex-end;margin:10px 0 6px}
+.aybar{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;background:transparent;border:1px solid transparent;border-radius:10px;padding:6px 2px;color:var(--muted);cursor:pointer;font:inherit;font-size:.72rem}
+.aybar.on{border-color:var(--accent);color:var(--text);background:var(--accent-soft)}
+.aybar .pair{display:flex;gap:3px;align-items:flex-end;height:92px}
+.aybar i{display:block;width:10px;border-radius:3px 3px 0 0;font-style:normal;font-size:.6rem;line-height:1;text-align:center;color:var(--text)}
+.aybar i.g{background:var(--success)}.aybar i.x{background:var(--danger)}
+.aycard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
+.aygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 12px}
+.aygrid>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.aygrid small{display:block;color:var(--muted);font-size:.74rem}.aygrid b{font-size:1.1rem}
+.aysel{width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:8px 10px;font-size:.9rem}
+.ayrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:.86rem}
+.ayrow:first-of-type{border-top:0}.ayrow small{display:block;color:var(--muted);font-size:.72rem}.ayrow b{white-space:nowrap;font-weight:600;text-align:right}
+.aycard summary{cursor:pointer;display:flex;justify-content:space-between;font-weight:600;font-size:.92rem}
+.aypos{color:var(--success)}.ayneg{color:var(--danger)}
 </style>
 </head>
 <body class="locked">
@@ -218,6 +233,7 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
   <div class="seg topseg" role="tablist" id="mainTabs">
     <button class="on" id="mtYat" role="tab" aria-selected="true">Yatırımlar</button>
     <button id="mtVar" role="tab" aria-selected="false">Varlıklar <em id="cntVar">0</em></button>
+    <button id="mtAyl" role="tab" aria-selected="false">Aylık</button>
   </div>
 
   <div id="yatView">
@@ -287,6 +303,11 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
     <div class="chips" id="closedYears"></div>
     <div id="closedList"></div>
   </div>
+  </div>
+
+  <div id="aylView" hidden>
+    <div class="msg" id="aylMsg"></div>
+    <div id="aylBody"></div>
   </div>
 
   <div id="varView" hidden>
@@ -425,8 +446,9 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
 const APP_VERSION = "1.4.0";
-const APP_BUILD = "2026-11-29";
+const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.5.0", d: "2026-11-30", n: "Aylık sekmesi (salt okunur): aylik/YYYY-MM belgelerinden son 7 ay gelir/gider grafiği, ay seçici, güncel kurla varlık toplamı"},
   {v: "1.4.0", d: "2026-11-29", n: "Bulut tek kaynak: girişsiz veri gösterilmez, cihazda veri saklanmaz, çakışma koruması"},
   {v: "1.3.0", d: "2026-11-29", n: "Firebase bulut senkronu: yalnızca cyalcin1965@gmail.com ile Google girişi, veriler Firestore'da"},
   {v: "1.2.0", d: "2026-11-29", n: "Varlıklar sekmesi (aile hesapları) eklendi; Kapanan işlemler aylık kart listesi ve kâr özetiyle yenilendi; yedeğe varlıklar eklendi"},
@@ -1366,17 +1388,83 @@ bind("vAdd", () => {
 
 // ---- Ana sekmeler ----
 function showMain(m) {
-  const y = m === "yat";
+  const y = m === "yat", v = m === "var", a = m === "ayl";
   $("yatView").hidden = !y;
-  $("varView").hidden = y;
-  $("mtYat").classList.toggle("on", y);
-  $("mtVar").classList.toggle("on", !y);
-  $("mtYat").setAttribute("aria-selected", y);
-  $("mtVar").setAttribute("aria-selected", !y);
-  try { localStorage.setItem("yatirim-main-tab", m); } catch(e) {}
+  $("varView").hidden = !v;
+  $("aylView").hidden = !a;
+  [["mtYat", y], ["mtVar", v], ["mtAyl", a]].forEach(([id, on]) => {
+    $(id).classList.toggle("on", on);
+    $(id).setAttribute("aria-selected", on);
+  });
+  if (a && window.aylOpen) window.aylOpen();
+  if (!a) try { localStorage.setItem("yatirim-main-tab", m); } catch(e) {}
 }
 bind("mtYat", () => showMain("yat"));
 bind("mtVar", () => showMain("var"));
+bind("mtAyl", () => showMain("ayl"));
+
+// ---- Aylık sekmesi (Firestore: aylik/YYYY-MM, salt okunur) ----
+var AYL = {data: null, sel: null, loading: false, sig: ""};
+const AY_MN = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+const ayLbl = k => AY_MN[+k.slice(5) - 1] + " " + k.slice(0, 4);
+const ayN = v => Math.round(v).toLocaleString("tr-TR");
+const aySum = a => (a || []).reduce((t, i) => t + (+i.tutar || 0), 0);
+const AY_TUR = {TRY: "₺", GRA: "gr altın", CEY: "çeyrek", XAG: "gr gümüş"};
+function ayVar(m) {
+  let s = 0, miss = 0;
+  (m.varlik || []).forEach(i => { const r = rates[i.tur]; if (r == null || !isFinite(r)) miss++; else s += (+i.miktar || 0) * r; });
+  return {s, miss};
+}
+async function aylOpen() {
+  if (AYL.data) { aylRender(); return; }
+  if (AYL.loading) return;
+  const fb = window.__fb;
+  if (!fb) { $("aylMsg").textContent = "Bulut bağlantısı hazır değil."; return; }
+  AYL.loading = true; $("aylMsg").textContent = "Aylık veriler yükleniyor…";
+  try {
+    const s = await fb.F.getDocs(fb.F.collection(fb.db, "aylik")), d = {};
+    s.forEach(x => { d[x.id] = x.data(); });
+    AYL.data = d; AYL.sel = Object.keys(d).sort().pop(); $("aylMsg").textContent = "";
+  } catch (e) { $("aylMsg").textContent = "Okunamadı: " + (e.code || e.message); }
+  AYL.loading = false; aylRender();
+}
+window.aylOpen = aylOpen;
+function aylRender() {
+  const d = AYL.data, box = $("aylBody");
+  if (!d || !AYL.sel) { box.innerHTML = ""; return; }
+  AYL.sig = JSON.stringify(rates);
+  const ks = Object.keys(d).sort(), l7 = ks.slice(-7), k = AYL.sel, m = d[k];
+  const gl = l7.map(q => aySum(d[q].gelir)), xl = l7.map(q => aySum(d[q].gider));
+  const all = [...gl, ...xl].sort((a, b) => a - b), med = all[Math.floor(all.length / 2)] || 1;
+  const cap = Math.max(...all.filter(v => v <= med * 3), 1) * 1.05;
+  const bar = v => `<i class="${""}" style="height:${Math.max(2, Math.min(v, cap) / cap * 90)}px">${v > cap ? "▲" : ""}</i>`;
+  const g = aySum(m.gelir), x = aySum(m.gider), {s, miss} = ayVar(m), net = g - x;
+  const sorted = (a, f) => [...(a || [])].sort((p, q) => (+q[f] || 0) - (+p[f] || 0));
+  const lst = (a, cls) => a.length ? a.map(i => `<div class="ayrow"><span>${esc(i.ad)}</span><b class="${cls}">${ayN(i.tutar)}</b></div>`).join("") : '<div class="ayrow"><span style="color:var(--muted)">Kayıt yok</span></div>';
+  const vrows = sorted((m.varlik || []).filter(i => (+i.miktar || 0) > 1), "miktar").map(i => {
+    const r = rates[i.tur], v = r == null ? null : (+i.miktar || 0) * r;
+    return `<div class="ayrow"><span>${esc(i.ad)}<small>${ayN(i.miktar)} ${AY_TUR[i.tur] || esc(i.tur)}</small></span><b>${v == null ? "—" : ayN(v) + " ₺"}</b></div>`;
+  }).join("");
+  const oz = (m.ozet || []).length ? `<div style="color:var(--muted);font-size:.74rem;margin-top:8px">O günkü kendi özetin: ${m.ozet.map(i => ayN(i.tutar) + (i.tur === "USD" ? " $" : " ₺")).join(" · ")}</div>` : "";
+  box.innerHTML = `
+    <div class="aycard"><div style="display:flex;justify-content:space-between;font-weight:600;font-size:.92rem"><span>Son 7 ay</span><span style="font-size:.72rem;font-weight:400;color:var(--muted)"><span class="aypos">■</span> gelir &nbsp;<span class="ayneg">■</span> gider</span></div>
+      <div class="aybars">${l7.map((q, i) => `<button class="aybar${q === k ? " on" : ""}" data-k="${q}"><span class="pair">${bar(gl[i]).replace('class=""', 'class="g"')}${bar(xl[i]).replace('class=""', 'class="x"')}</span>${AY_MN[+q.slice(5) - 1].slice(0, 3)}</button>`).join("")}</div>
+      ${gl.some(v => v > cap) ? '<div style="color:var(--muted);font-size:.72rem">▲ Çubuk kesildi, gerçek değer ayın içinde.</div>' : ""}</div>
+    <select class="aysel" id="aylSel" aria-label="Ay seç">${[...ks].reverse().map(q => `<option value="${q}"${q === k ? " selected" : ""}>${ayLbl(q)}</option>`).join("")}</select>
+    <div class="aygrid">
+      <div><small>Gelir</small><b class="aypos">${ayN(g)} ₺</b></div>
+      <div><small>Gider</small><b class="ayneg">${ayN(x)} ₺</b></div>
+      <div><small>Net</small><b class="${net < 0 ? "ayneg" : "aypos"}">${net < 0 ? "−" : "+"}${ayN(Math.abs(net))} ₺</b></div>
+      <div><small>Varlık, güncel kurla</small><b>${ayN(s)} ₺${miss ? "*" : ""}</b></div>
+    </div>
+    <details class="aycard" open><summary><span>Gelir</span><span>${ayN(g)} ₺</span></summary>${lst(sorted(m.gelir, "tutar"), "")}</details>
+    <details class="aycard" open><summary><span>Gider</span><span>${ayN(x)} ₺</span></summary>${lst(sorted(m.gider, "tutar"), "")}</details>
+    <details class="aycard" open><summary><span>Varlık</span><span>${ayN(s)} ₺</span></summary>${vrows || '<div class="ayrow"><span style="color:var(--muted)">Kayıt yok</span></div>'}${oz}${miss ? '<div style="color:var(--muted);font-size:.72rem;margin-top:6px">* ' + miss + ' kalemin kuru yok, toplama girmedi.</div>' : ""}</details>`;
+}
+$("aylBody").addEventListener("click", e => { const b = e.target.closest(".aybar"); if (b) { AYL.sel = b.dataset.k; aylRender(); } });
+$("aylBody").addEventListener("change", e => { if (e.target.id === "aylSel") { AYL.sel = e.target.value; aylRender(); } });
+setInterval(() => { if (AYL.data && !$("aylView").hidden && AYL.sig !== JSON.stringify(rates)) aylRender(); }, 2000);
+
 try { if (localStorage.getItem("yatirim-main-tab") === "var") showMain("var"); } catch(e) {}
 
 syncRates(false);
@@ -1646,6 +1734,7 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
     const app = A.initializeApp(FIREBASE_CONFIG);
     const auth = U.getAuth(app);
     const db = F.getFirestore(app);
+    window.__fb = { db, F };
     const ref = F.doc(db, ...DOC_PATH);
     const provider = new U.GoogleAuthProvider();
     provider.setCustomParameters({ login_hint: IZIN_EMAIL, prompt: "select_account" });
