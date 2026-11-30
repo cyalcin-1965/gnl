@@ -463,9 +463,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.9.1";
+const APP_VERSION = "1.9.2";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.9.2", d: "2026-11-30", n: "Aylık düzenleme: aynı oturumda bir ayı ikinci kez düzenleyip kaydederken çıkan yanlış \"Bu ay başka yerden değişmiş\" çakışma hatası giderildi (karşılaştırma imzası alan sırasından bağımsız yapıldı); çakışmada güncel veri yeniden yüklenir"},
   {v: "1.9.1", d: "2026-11-30", n: "Kolay ödeme telefon düzeni: alttan açılan panel (aşağı kaydırınca küçülür), etiket üstte sıkı satırlar, yalnızca ikonlu yuvarlak düğme, 16 px alanlar (iPhone yakınlaştırması yok), düzenleme tam ekran ve sabit Kaydet; ay/yıl için AA/YY tek dokunuş kopyalama"},
   {v: "1.9.0", d: "2026-11-30", n: "Kolay ödeme: sağ alttaki yüzen panelde ad soyad, TC kimlik ve birden fazla kredi kartı (no, ay, yıl, CVV) tek dokunuşla kopyalanır. Veriler PIN ile cihazda AES-GCM şifrelenip Firestore veri/odeme belgesine yazılır, yedek JSON'una girmez. Pano 90 sn sonra temizlenir, 5 dk hareketsizlikte kilitlenir"},
   {v: "1.8.0", d: "2026-11-30", n: "Sıralama TL karşılığa göre büyükten küçüğe: Varlıklar sekmesi (düzenleme bitince yeniden sıralanır) ve Aylık görünüm/düzenleme (gelir ve gider tutara göre)"},
@@ -1525,7 +1526,8 @@ function aylRender() {
 
 // ---- Aylık: Yeni ay + düzenleme (yazma yalnızca aylik/YYYY-MM; onaylı, çakışma korumalı) ----
 const ayPick = m => ({gelir: (m && m.gelir) || [], gider: (m && m.gider) || [], varlik: (m && m.varlik) || []});
-const aySig = o => JSON.stringify([o.gelir, o.gider, o.varlik]);
+const ayCanon = v => Array.isArray(v) ? v.map(ayCanon) : (v && typeof v === "object") ? Object.keys(v).sort().reduce((o, k) => { o[k] = ayCanon(v[k]); return o; }, {}) : v;
+const aySig = o => JSON.stringify(ayCanon([o.gelir, o.gider, o.varlik]));
 const ayNm = v => v ? String(v).replace(".", ",") : "";
 const ayParse = v => {
   let s = String(v || "").trim().replace(/\s/g, "");
@@ -1643,7 +1645,10 @@ async function aylSave(c) {
     AYL.data[E.key] = Object.assign({}, AYL.data[E.key] || {}, c);
     AYL.ed = null; AYL.sel = E.key; aylRender(); msg.textContent = "Kaydedildi · " + ayLbl(E.key);
   } catch (e) {
-    msg.textContent = e.code === "conflict" ? "Bu ay başka yerden değişmiş, yazılmadı. Sekmeyi yenileyip tekrar dene." : "Kaydedilemedi: " + (e.code || e.message);
+    if (e.code === "conflict") {
+      try { const s2 = await fb.F.getDoc(ref); if (s2.exists()) AYL.data[E.key] = s2.data(); } catch (e2) {}
+      msg.textContent = "Bu ay başka yerden değişmiş, yazılmadı. Güncel veri yüklendi; Vazgeç'e basıp ayı yeniden düzenle.";
+    } else msg.textContent = "Kaydedilemedi: " + (e.code || e.message);
   }
   AYL.saving = false;
 }
