@@ -463,9 +463,11 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.7.1";
+const APP_VERSION = "1.8.0";
 const APP_BUILD = "2026-11-30";
 const CHANGELOG = [
+  {v: "1.8.0", d: "2026-11-30", n: "Sıralama TL karşılığa göre büyükten küçüğe: Varlıklar sekmesi (düzenleme bitince yeniden sıralanır) ve Aylık görünüm/düzenleme (gelir ve gider tutara göre)"},
+  {v: "1.7.2", d: "2026-11-30", n: "Aylık görünüm: varlıklar miktara göre değil kayıtlı sırayla gösterilir (düzenleme ekranıyla aynı sıra)"},
   {v: "1.7.1", d: "2026-11-30", n: "Aylık düzenleme: varlık satırları tek satırda (kalem, miktar, tür), sütun başlıkları eklendi"},
   {v: "1.7.0", d: "2026-11-30", n: "Yeni ay: varlıklar varsayılan olarak Varlıklar sekmesinden (güncel liste ve sıralama) alınır; kaynak aydan ya da boş seçeneği korundu"},
   {v: "1.6.2", d: "2026-11-30", n: "Girişten sonra uygulama Aylık sekmesiyle açılır; çıkışta Aylık verisi bellekten temizlenir"},
@@ -1316,6 +1318,7 @@ function loadVarRows(srcRows) {
       manual: !!(s.elleKur || s.manual)
     };
   });
+  vSort();
   saveVarLocal();
 }
 
@@ -1325,6 +1328,13 @@ const vFiltered = () => {
   return q ? varRows.filter(r => (r.note || "").toLocaleLowerCase("tr").includes(q)) : varRows;
 };
 const vVal = r => numLoose(r.amt) * (r.t === "TRY" ? 1 : numLoose(r.rate));
+function vSort() {
+  const before = varRows.map(r => r.id).join();
+  const f = r => { const v = vVal(r); return isFinite(v) ? v : 0; };
+  varRows.sort((a, b) => f(b) - f(a));
+  return varRows.map(r => r.id).join() !== before;
+}
+var vSortT = null;
 
 function renderVar() {
   const vList = $("vList");
@@ -1401,6 +1411,16 @@ $("vList").addEventListener("click", e => {
   renderVar();
 });
 $("vFilter").addEventListener("input", renderVar);
+// Düzenleme bitince (odak listeden çıkınca) TL karşılığa göre yeniden sırala
+$("vList").addEventListener("focusout", () => {
+  clearTimeout(vSortT);
+  vSortT = setTimeout(() => {
+    const ae = document.activeElement;
+    if (ae && $("vList").contains(ae)) return;
+    if ($("varView").hidden) return;
+    if (vSort()) renderVar();
+  }, 500);
+});
 bind("vAdd", () => {
   $("vFilter").value = "";
   varRows.unshift({id: uid(), note: "", t: "", amt: "", rate: "", manual: false});
@@ -1419,6 +1439,7 @@ function showMain(m) {
     $(id).classList.toggle("on", on);
     $(id).setAttribute("aria-selected", on);
   });
+  if (v && vSort()) renderVar();
   if (a && window.aylOpen) window.aylOpen();
   if (!a) try { localStorage.setItem("yatirim-main-tab", m); } catch(e) {}
 }
@@ -1466,7 +1487,7 @@ function aylRender() {
   const g = aySum(m.gelir), x = aySum(m.gider), {s, miss} = ayVar(m), net = g - x;
   const sorted = (a, f) => [...(a || [])].sort((p, q) => (+q[f] || 0) - (+p[f] || 0));
   const lst = (a, cls) => a.length ? a.map(i => `<div class="ayrow"><span>${esc(i.ad)}</span><b class="${cls}">${ayN(i.tutar)}</b></div>`).join("") : '<div class="ayrow"><span style="color:var(--muted)">Kayıt yok</span></div>';
-  const vrows = sorted((m.varlik || []).filter(i => (+i.miktar || 0) > 1), "miktar").map(i => {
+  const vrows = [...(m.varlik || [])].filter(i => (+i.miktar || 0) > 1).sort((a, b) => { const A = ayVal(a), B = ayVal(b); return A === B ? 0 : B > A ? 1 : -1; }).map(i => {
     const r = rates[i.tur], v = r == null ? null : (+i.miktar || 0) * r;
     return `<div class="ayrow"><span>${esc(i.ad)}<small>${ayN(i.miktar)} ${AY_TUR[i.tur] || esc(i.tur)}</small></span><b>${v == null ? "—" : ayN(v) + " ₺"}</b></div>`;
   }).join("");
@@ -1512,6 +1533,15 @@ const ayParse = v => {
   const x = parseFloat(s); return isFinite(x) ? x : 0;
 };
 const ayClone = o => JSON.parse(JSON.stringify(o));
+const ayCmp = f => (a, b) => (+b[f] || 0) - (+a[f] || 0);
+const ayVal = i => { const r = rates[i.tur]; return r == null || !isFinite(r) ? -Infinity : (+i.miktar || 0) * r; };
+function aySortDraft(dr) {
+  const before = aySig(dr);
+  dr.gelir.sort(ayCmp("tutar")); dr.gider.sort(ayCmp("tutar"));
+  dr.varlik.sort((a, b) => { const A = ayVal(a), B = ayVal(b); return A === B ? 0 : B > A ? 1 : -1; });
+  return aySig(dr) !== before;
+}
+var aySortT = null;
 const ayKeys = () => Object.keys(AYL.data || {}).sort();
 function ayBox(t, body, btns) {
   $("ayBoxT").textContent = t; $("ayBoxB").innerHTML = body;
@@ -1555,7 +1585,9 @@ function aylNewOpen() {
       if (d[kk]) { $("ayNE").textContent = ayLbl(kk) + " zaten var. Ay seçiciden açıp Düzenle'yi kullan."; return false; }
       const src = $("ayNS").value, base = src && d[src] ? ayPick(d[src]) : ayPick(null), vs = $("ayNV").value;
       const varlik = vs === "tab" ? vTab : vs === "none" ? [] : base.varlik;
-      AYL.ed = {key: kk, isNew: true, orig: null, draft: ayClone({gelir: base.gelir, gider: base.gider, varlik})};
+      const dr = ayClone({gelir: base.gelir, gider: base.gider, varlik});
+      aySortDraft(dr);
+      AYL.ed = {key: kk, isNew: true, orig: null, base: null, draft: dr};
       AYL.sel = kk; $("aylMsg").textContent = ""; aylRender();
     }},
     {t: "Vazgeç"}
@@ -1563,8 +1595,9 @@ function aylNewOpen() {
 }
 function aylEditStart() {
   const d = AYL.data, k = AYL.sel; if (!d || !d[k] || AYL.ed) return;
-  const m = ayPick(d[k]);
-  AYL.ed = {key: k, isNew: false, orig: aySig(m), draft: ayClone(m)};
+  const m = ayPick(d[k]), dr = ayClone(m);
+  aySortDraft(dr);
+  AYL.ed = {key: k, isNew: false, orig: aySig(m), base: aySig(aylClean(dr)), draft: dr};
   $("aylMsg").textContent = ""; aylRender();
 }
 function aylEditAsk() {
@@ -1575,7 +1608,7 @@ function aylEditAsk() {
 function aylCancel() {
   const E = AYL.ed; if (!E) return;
   const go = () => { AYL.ed = null; if (E.isNew) { const ks = ayKeys(); AYL.sel = ks[ks.length - 1]; } $("aylMsg").textContent = ""; aylRender(); };
-  if (!E.isNew && aySig(E.draft) === E.orig) go();
+  if (!E.isNew && aySig(aylClean(E.draft)) === E.base) go();
   else ayBox("Değişiklikler atılsın mı?", "<p>Kaydedilmemiş değişiklikler silinecek.</p>", [{t: "Evet, at", fn: go}, {t: "Düzenlemeye dön", p: true}]);
 }
 function aylClean(dr) {
@@ -1585,7 +1618,8 @@ function aylClean(dr) {
 function aylSaveAsk() {
   const E = AYL.ed; if (!E) return;
   const c = aylClean(E.draft), old = E.isNew ? null : ayPick(AYL.data[E.key]);
-  if (!E.isNew && aySig(c) === aySig(old)) { AYL.ed = null; aylRender(); $("aylMsg").textContent = "Değişiklik yok."; return; }
+  if (!E.isNew && aySig(c) === E.base) { AYL.ed = null; aylRender(); $("aylMsg").textContent = "Değişiklik yok."; return; }
+  aySortDraft(c);
   const ln = (t, n, o, money) => `<div class="ayrow"><span>${t}</span><b>${old ? (money ? ayN(aySum(o)) + " → " : o.length + " → ") : ""}${money ? ayN(aySum(n)) + " ₺ · " + (old ? o.length + " → " : "") + n.length + " kalem" : n.length + " kalem"}</b></div>`;
   const body = `<p>${E.isNew ? "Yeni belge oluşturulacak: aylik/" + E.key : "aylik/" + E.key + " güncellenecek. Yalnızca gelir, gider ve varlık yazılır; özet ve diğer alanlara dokunulmaz."}</p>`
     + ln("Gelir", c.gelir, old && old.gelir, true) + ln("Gider", c.gider, old && old.gider, true) + ln("Varlık", c.varlik, old && old.varlik, false);
@@ -1623,14 +1657,16 @@ $("aylBody").addEventListener("click", e => {
   if (a) { const f = {new: aylNewOpen, edit: aylEditAsk, save: aylSaveAsk, cancel: aylCancel}[a.dataset.act]; if (f) f(); return; }
   if (!AYL.ed) return;
   const del = e.target.closest("[data-del]");
-  if (del) { const [l, i] = del.dataset.del.split(":"); AYL.ed.draft[l].splice(+i, 1); aylRender(); return; }
+  if (del) { const [l, i] = del.dataset.del.split(":"); AYL.ed.draft[l].splice(+i, 1); aySortDraft(AYL.ed.draft); aylRender(); return; }
   const add = e.target.closest("[data-add]");
   if (add) {
     const l = add.dataset.add;
-    AYL.ed.draft[l].push(l === "varlik" ? {ad: "", tur: "TRY", miktar: 0} : {ad: "", tutar: 0});
+    const ni = l === "varlik" ? {ad: "", tur: "TRY", miktar: 0} : {ad: "", tutar: 0};
+    AYL.ed.draft[l].push(ni);
+    aySortDraft(AYL.ed.draft);
     aylRender();
-    const ins = $("aylBody").querySelectorAll(`input[data-l="${l}"][data-f="ad"]`);
-    if (ins.length) ins[ins.length - 1].focus();
+    const el = $("aylBody").querySelector(`input[data-l="${l}"][data-i="${AYL.ed.draft[l].indexOf(ni)}"][data-f="ad"]`);
+    if (el) el.focus();
   }
 });
 $("aylBody").addEventListener("input", e => {
@@ -1645,6 +1681,16 @@ $("aylBody").addEventListener("focusout", e => {
   const el = e.target, E = AYL.ed;
   if (!E || !el.dataset || !el.dataset.l || el.tagName === "SELECT" || el.dataset.f === "ad") return;
   const it = E.draft[el.dataset.l][+el.dataset.i]; if (it) el.value = ayNm(it[el.dataset.f]);
+});
+// Düzenleme bitince (odak satırlardan çıkınca) TL karşılığa / tutara göre yeniden sırala
+$("aylBody").addEventListener("focusout", () => {
+  clearTimeout(aySortT);
+  aySortT = setTimeout(() => {
+    const E = AYL.ed; if (!E) return;
+    const ae = document.activeElement;
+    if (ae && $("aylBody").contains(ae) && ae.matches("input,select")) return;
+    if (aySortDraft(E.draft)) aylRender();
+  }, 500);
 });
 $("aylBody").addEventListener("change", e => {
   const el = e.target;
