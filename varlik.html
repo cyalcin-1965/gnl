@@ -464,9 +464,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.10.1";
+const APP_VERSION = "1.10.2";
 const APP_BUILD = "2026-12-21";
 const CHANGELOG = [
+  {v: "1.10.2", d: "2026-12-21", n: "Açılışta koddaki eski sabit kurlar yerine cihazdaki son başarılı kurlar kullanılır; hiç kur yoksa kayıtlı satır kurları değiştirilmez."},
   {v: "1.10.1", d: "2026-12-21", n: "Ayarlar: sürüm değişiklikleri listesi ekran yüksekliğinin %65'ini kaplar ve kendi içinde kaydırılır."},
   {v: "1.10.0", d: "2026-12-21", n: "Kolay ödeme: PIN her cihazda yalnızca bir kez sorulur (dışa aktarılamayan anahtar cihazda saklanır). Süreye bağlı otomatik kilit kaldırıldı; Kilitle düğmesi ve çıkış yapmak cihazdaki anahtarı siler."},
   {v: "1.9.2", d: "2026-11-30", n: "Aylık düzenleme: aynı oturumda bir ayı ikinci kez düzenleyip kaydederken çıkan yanlış \"Bu ay başka yerden değişmiş\" çakışma hatası giderildi (karşılaştırma imzası alan sırasından bağımsız yapıldı); çakışmada güncel veri yeniden yüklenir"},
@@ -533,6 +534,15 @@ const SNAP = {
 };
 
 let rates = Object.assign({TRY: 1}, SNAP.r);
+// Açılışta son başarılı kurlar kullanılır; gerçek kur yokken satırlardaki kayıtlı kur ezilmez
+let ratesReady = false;
+try {
+  const c = JSON.parse(localStorage.getItem("yatirim-rates-cache") || "null");
+  if (c && c.rates && c.rates.USD && c.rates.GRA) {
+    Object.keys(c.rates).forEach(k => { if (c.rates[k] > 0) rates[k] = c.rates[k]; });
+    ratesReady = true;
+  }
+} catch (e) {}
 let rows = [];
 let distData = [];
 let viewT = null; // null: kartlar, "ALL": tüm liste, aksi halde varlık anahtarı
@@ -587,6 +597,7 @@ function say(t) {
 }
 
 function syncRates(force) {
+  if (!ratesReady) return;
   rows.forEach(r => {
     if (r.t === "TRY") { r.rate = "1"; return; }
     if (r.t === "CUS") return;
@@ -1226,6 +1237,7 @@ async function loadRates(force) {
     const usedNames = [...new Set(Object.values(from).map(x => x.name))].join(" + ");
 
     if (fresh) {
+      ratesReady = true;
       RATE_FIELDS.forEach(f => { if (merged[f] > 0) rates[f] = merged[f]; });
       { const fj = fixJPY(rates.JPY, rates.USD); if (fj) rates.JPY = fj; }
       // gümüş hiçbir kaynaktan gelmediyse önbellekten tamamla
@@ -1237,6 +1249,7 @@ async function loadRates(force) {
       st.textContent = warn ? `Kurlar güncellendi (${usedNames}) — ${warn}` : `Canlı kurlar güncellendi (${usedNames} · ${fmtWhen(now)})`;
       dot.className = warn ? "dot warn" : "dot ok";
     } else if (cached && cached.rates && cached.rates.USD && cached.rates.GRA) {
+      ratesReady = true;
       RATE_FIELDS.forEach(f => { if (cached.rates[f] > 0) rates[f] = cached.rates[f]; });
       { const fj = fixJPY(rates.JPY, rates.USD); if (fj) rates.JPY = fj; }
       const when = fmtWhen(new Date(cached.ts));
@@ -1300,7 +1313,7 @@ bind("btnRatesSave", () => {
   inputs.forEach(inp => {
     const key = inp.dataset.rateKey;
     const val = numLoose(inp.value);
-    if (val > 0) rates[key] = val;
+    if (val > 0) { rates[key] = val; ratesReady = true; }
   });
   syncRates(false);
   render();
