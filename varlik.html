@@ -464,9 +464,10 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.10.2";
+const APP_VERSION = "1.10.3";
 const APP_BUILD = "2026-12-21";
 const CHANGELOG = [
+  {v: "1.10.3", d: "2026-12-21", n: "Geri tuşu: açık pencereyi kapatır, varlık listesinden ve diğer sekmelerden ana sayfaya döner."},
   {v: "1.10.2", d: "2026-12-21", n: "Açılışta koddaki eski sabit kurlar yerine cihazdaki son başarılı kurlar kullanılır; hiç kur yoksa kayıtlı satır kurları değiştirilmez."},
   {v: "1.10.1", d: "2026-12-21", n: "Ayarlar: sürüm değişiklikleri listesi ekran yüksekliğinin %65'ini kaplar ve kendi içinde kaydırılır."},
   {v: "1.10.0", d: "2026-12-21", n: "Kolay ödeme: PIN her cihazda yalnızca bir kez sorulur (dışa aktarılamayan anahtar cihazda saklanır). Süreye bağlı otomatik kilit kaldırıldı; Kilitle düğmesi ve çıkış yapmak cihazdaki anahtarı siler."},
@@ -1948,6 +1949,39 @@ bind("btnCloseConfirm", () => {
 }));
 bind("btnAll", () => openView("ALL"));
 bind("btnBack", () => { viewT = null; render(); });
+
+// ---- Telefon/tarayıcı geri tuşu: pencere > varlık listesi / Kapanan > ana sayfa (Yatırımlar kartları) ----
+(() => {
+  const CLOSE = {boxRates: "btnRatesClose", boxSettings: "btnSetClose", boxSuggest: "btnSugClose", box: "bclose", boxClosed: "btnCloseClosed", boxClose: "btnCloseCancel"};
+  // en üstteki katman en başta
+  const layers = () => {
+    const a = [];
+    const kod = $("kodPanel");
+    if (kod && !kod.hidden) a.push(() => { kod.hidden = true; });
+    document.querySelectorAll(".box:not([hidden])").forEach(b => a.push(() => { const c = $(CLOSE[b.id]); if (c) c.click(); else b.hidden = true; }));
+    if (viewT) a.push(() => { viewT = null; render(); });
+    if (!$("closedSection").hidden) a.push(() => showTab("open"));
+    if ($("yatView").hidden) a.push(() => showMain("yat"));
+    return a;
+  };
+  let pushed = 0, skip = false;
+  const sync = () => {
+    if (skip) return;
+    const n = layers().length;
+    while (pushed < n) history.pushState({k: ++pushed}, "");
+    if (pushed > n) { skip = true; const d = pushed - n; pushed = n; history.go(-d); }
+  };
+  window.addEventListener("popstate", () => {
+    if (skip) { skip = false; sync(); return; }
+    if (!pushed) return;
+    pushed--;
+    const top = layers()[0];
+    if (top) top();
+    sync();
+  });
+  // kod paneli sonradan tanımlandığı için tüm gövde izlenir
+  new MutationObserver(sync).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden"]});
+})();
 </script>
 <script type="module">
 /* ====== Firebase: tek veri kaynağı Firestore ======
