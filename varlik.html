@@ -78,6 +78,7 @@ button.btn:hover{border-color:var(--accent);color:var(--accent)}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 button.primary:hover{opacity:.9}
 .box[hidden]{display:none}.box{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}.boxin{background:var(--card);border-radius:var(--radius);padding:18px;width:100%;max-width:560px;box-shadow:0 10px 30px rgba(0,0,0,.2)}.boxin p{font-size:.82rem;color:var(--muted);margin:6px 0 12px}.boxin textarea{width:100%;height:220px;font:.78rem ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);padding:10px}
+#boxSettings .boxin{max-height:100%;overflow-y:auto}
 @media (max-width:640px){.hero b{font-size:1.4rem}}
 
 h1{font-size:1.7rem;font-weight:700}
@@ -380,7 +381,7 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
     <div class="setrow"><div><b>Bulut (Firebase)</b><p id="cloudStat">Giriş yapılmadı.</p></div><button class="btn primary" id="cloudBtn">Giriş yap</button></div>
     <div class="setrow"><div><b>Yedekle</b><p>Dosya yöneticisi / paylaş menüsü açılır; Google Drive'ı seçip kaydedin.</p></div><button class="btn primary" id="save">Kaydet</button></div>
     <div class="setrow"><div><b>Yedeği yükle</b><p>Daha önce aldığınız JSON dosyasını geri yükler.</p></div><button class="btn" id="load">Yükle</button></div>
-    <div class="setrow" style="display:block"><b>Sürüm <span id="verNo"></span></b><p id="verDate"></p><div id="verLog" style="font-size:12px;margin-top:6px;opacity:.85"></div></div>
+    <div class="setrow" style="display:block"><b>Sürüm <span id="verNo"></span></b><p id="verDate"></p><div id="verLog" tabindex="0" style="height:65vh;height:65dvh;overflow-y:auto;overscroll-behavior:contain;font-size:12px;margin-top:6px;opacity:.85"></div></div>
     <div class="actions"><button class="btn" id="btnSetClose">Kapat</button></div>
   </div>
 </div>
@@ -463,9 +464,11 @@ body{background:radial-gradient(900px 420px at 85% -8%,#12302d 0%,transparent 60
 
 <script>
 /* SÜRÜM BİLGİSİ — her değişiklikte güncelleyin (yeni kayıt en üste) */
-const APP_VERSION = "1.9.2";
-const APP_BUILD = "2026-11-30";
+const APP_VERSION = "1.10.1";
+const APP_BUILD = "2026-12-21";
 const CHANGELOG = [
+  {v: "1.10.1", d: "2026-12-21", n: "Ayarlar: sürüm değişiklikleri listesi ekran yüksekliğinin %65'ini kaplar ve kendi içinde kaydırılır."},
+  {v: "1.10.0", d: "2026-12-21", n: "Kolay ödeme: PIN her cihazda yalnızca bir kez sorulur (dışa aktarılamayan anahtar cihazda saklanır). Süreye bağlı otomatik kilit kaldırıldı; Kilitle düğmesi ve çıkış yapmak cihazdaki anahtarı siler."},
   {v: "1.9.2", d: "2026-11-30", n: "Aylık düzenleme: aynı oturumda bir ayı ikinci kez düzenleyip kaydederken çıkan yanlış \"Bu ay başka yerden değişmiş\" çakışma hatası giderildi (karşılaştırma imzası alan sırasından bağımsız yapıldı); çakışmada güncel veri yeniden yüklenir"},
   {v: "1.9.1", d: "2026-11-30", n: "Kolay ödeme telefon düzeni: alttan açılan panel (aşağı kaydırınca küçülür), etiket üstte sıkı satırlar, yalnızca ikonlu yuvarlak düğme, 16 px alanlar (iPhone yakınlaştırması yok), düzenleme tam ekran ve sabit Kaydet; ay/yıl için AA/YY tek dokunuş kopyalama"},
   {v: "1.9.0", d: "2026-11-30", n: "Kolay ödeme: sağ alttaki yüzen panelde ad soyad, TC kimlik ve birden fazla kredi kartı (no, ay, yıl, CVV) tek dokunuşla kopyalanır. Veriler PIN ile cihazda AES-GCM şifrelenip Firestore veri/odeme belgesine yazılır, yedek JSON'una girmez. Pano 90 sn sonra temizlenir, 5 dk hareketsizlikte kilitlenir"},
@@ -2108,7 +2111,7 @@ if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
         }
       }
     };
-    const doOut = () => U.signOut(auth);
+    const doOut = async () => { await window.__kod?.forget(); return U.signOut(auth); };
     $("lockLogin").onclick = doLogin;
     $("lockOut").onclick = doOut;
     btn.onclick = () => (user ? doOut() : doLogin());
@@ -2190,7 +2193,7 @@ body{padding-bottom:92px}
    Firestore'a yalnızca şifreli metin yazılır: veri/odeme. Yedek JSON'una girmez. */
 (() => {
 const KOD_DOC = ["veri", "odeme"];
-const ITER = 600000, IDLE_MS = 5 * 60 * 1000, CLIP_MS = 90 * 1000, HIDE_LOCK_MS = 60 * 1000, PIN_MIN = 8;
+const ITER = 600000, CLIP_MS = 90 * 1000, PIN_MIN = 8;
 const P = document.getElementById("kodPanel"), FAB = document.getElementById("kodFab");
 const sv = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const EYE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
@@ -2232,6 +2235,23 @@ async function dec(key, iv, ct) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 
+/* --- cihazda hatırlama: PIN değil, dışa aktarılamayan anahtar IndexedDB'de durur --- */
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open("kodKasa", 1);
+    o.onupgradeneeded = () => o.result.createObjectStore("k");
+    o.onerror = () => rej(o.error);
+    o.onsuccess = () => {
+      const db = o.result, tx = db.transaction("k", mode), q = fn(tx.objectStore("k"));
+      tx.oncomplete = () => { db.close(); res(q.result); };
+      tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+    };
+  });
+}
+const remember = () => idb("readwrite", s => s.put({ key: st.key, salt: b64(st.salt) }, "a")).catch(() => {});
+const recall = () => idb("readonly", s => s.get("a")).catch(() => null);
+const forget = () => idb("readwrite", s => s.delete("a")).catch(() => {});
+
 /* --- doğrulama --- */
 const luhn = n => { let s = 0, alt = false; for (let i = n.length - 1; i >= 0; i--) { let d = +n[i]; if (alt) { d *= 2; if (d > 9) d -= 9; } s += d; alt = !alt; } return s % 10 === 0; };
 const tcOk = t => {
@@ -2254,7 +2274,7 @@ function check(d) {
 }
 
 /* --- durum --- */
-const st = { view: "idle", key: null, salt: null, rev: 0, doc: null, data: null, draft: null, sel: 0, show: {}, err: "", idleT: null, clipT: null, hiddenAt: 0 };
+const st = { view: "idle", key: null, salt: null, rev: 0, doc: null, data: null, draft: null, sel: 0, show: {}, err: "", clipT: null };
 const fbRef = () => { const fb = window.__fb; if (!fb) throw new Error("Bulut hazır değil, birkaç saniye sonra tekrar deneyin."); return { fb, ref: fb.F.doc(fb.db, ...KOD_DOC) }; };
 const errText = e => e && e.code === "permission-denied" ? "Firestore kuralları veri/odeme belgesine izin vermiyor. Kurallara bu yolu ekleyin."
   : e && e.code === "conflict" ? "Başka bir cihaz daha yeni veri göndermiş."
@@ -2277,12 +2297,10 @@ function clipClear() {
   try { navigator.clipboard.writeText(" ").catch(() => {}); } catch (e) {}
 }
 function wipe() {
-  clearTimeout(st.idleT);
   clipClear();
   st.key = null; st.salt = null; st.data = null; st.draft = null; st.doc = null; st.show = {}; st.sel = 0; st.err = ""; st.view = "idle";
 }
-function arm() { clearTimeout(st.idleT); if (st.key) st.idleT = setTimeout(lock, IDLE_MS); }
-function lock() { wipe(); if (!P.hidden) openLoad(); }
+async function lock() { await forget(); wipe(); if (!P.hidden) openLoad(); }
 const flash = t => { const f = K("kst"); if (f) f.textContent = t; };
 
 /* --- görünüm --- */
@@ -2309,7 +2327,7 @@ function render() {
   else if (st.view === "pin") h = head() + '<div class="kp">' + pinBox("pin", "PIN", "", "") + `<p class="ke">${esc(st.err)}</p><div class="kfoot"><button class="btn primary" data-act="unlock">Aç</button></div><button class="klink" data-act="reset">PIN\'i unuttum, verileri sıfırla</button></div>`;
   else if (st.view === "main") {
     const c = d.cards[st.sel];
-    h = head(`<button class="kb" data-act="lock" aria-label="Kilitle">${I.lock}</button>`)
+    h = head(`<button class="kb" data-act="lock" aria-label="Kilitle (bu cihazda tekrar PIN sorulur)" title="Kilitle (bu cihazda tekrar PIN sorulur)">${I.lock}</button>`)
       + row("Ad soyad", "ad", d.ad, false) + row("TC kimlik", "tc", d.tc, true)
       + (d.cards.length ? '<div class="kchips">' + d.cards.map((x, i) => `<button class="kchip${i === st.sel ? " on" : ""}" data-act="sel" data-i="${i}">${esc(x.et || "Kart " + (i + 1))}${x.no ? " ··" + esc(x.no.slice(-4)) : ""}</button>`).join("") + "</div>" : "")
       + (c ? row("Kart no", "no", c.no, true, st.sel) + '<div class="kr2">' + row("Ay", "ay", c.ay, false) + row("Yıl", "yil", c.yil, false) + `<div class="kr kson"><button class="kb ktxt" data-act="cp" data-f="son" data-l="Son kullanma" aria-label="Son kullanma AA/YY kopyala"${c.ay && c.yil ? "" : " disabled"}>AA/YY</button></div>` + "</div>" + row("CVV", "cvv", c.cvv, true, st.sel)
@@ -2352,7 +2370,16 @@ async function openLoad() {
     const { fb, ref } = fbRef();
     const s = await fb.F.getDoc(ref);
     if (!s.exists()) { st.doc = null; st.view = "setup"; }
-    else { st.doc = s.data(); st.rev = st.doc.rev || 0; st.view = "pin"; }
+    else {
+      st.doc = s.data(); st.rev = st.doc.rev || 0; st.view = "pin";
+      const m = await recall();
+      if (m && m.salt === st.doc.salt) {
+        try {
+          st.data = norm(await dec(m.key, st.doc.iv, st.doc.ct));
+          st.key = m.key; st.salt = unb64(m.salt); st.sel = 0; st.show = {}; st.view = "main";
+        } catch (e) { await forget(); }
+      }
+    }
   } catch (e) { st.err = errText(e); st.view = "err"; }
   render();
 }
@@ -2363,8 +2390,8 @@ async function doSetup() {
   await busy("Anahtar üretiliyor…");
   try {
     st.salt = rnd(16); st.key = await deriveKey(a, st.salt); st.data = { ad: "", tc: "", cards: [] }; st.rev = 0;
-    await persist();
-    st.draft = { ad: "", tc: "", cards: [emptyCard()] }; st.view = "edit"; arm();
+    await persist(); await remember();
+    st.draft = { ad: "", tc: "", cards: [emptyCard()] }; st.view = "edit";
   } catch (e) { st.key = null; st.err = errText(e); st.view = "setup"; }
   render();
 }
@@ -2375,7 +2402,7 @@ async function doUnlock() {
   try {
     const salt = unb64(st.doc.salt), key = await deriveKey(pin, salt);
     const data = await dec(key, st.doc.iv, st.doc.ct);
-    st.salt = salt; st.key = key; st.data = norm(data); st.sel = 0; st.show = {}; st.view = "main"; arm();
+    st.salt = salt; st.key = key; st.data = norm(data); st.sel = 0; st.show = {}; st.view = "main"; await remember();
   } catch (e) { st.err = e && e.name === "OperationError" ? "PIN yanlış." : errText(e); st.view = "pin"; }
   render();
 }
@@ -2396,11 +2423,11 @@ async function doSave() {
   if (nk) { st.key = nk; st.salt = ns; }
   st.data = d;
   try {
-    await persist();
+    await persist(); if (nk) await remember();
     st.sel = Math.min(st.sel, Math.max(0, d.cards.length - 1)); st.draft = null; st.show = {}; st.view = "main"; st.err = "";
   } catch (e) {
     st.key = prev.key; st.salt = prev.salt; st.data = prev.data;
-    if (e && e.code === "conflict") { wipe(); st.err = ""; await openLoad(); st.err = "Başka cihaz daha yeni veri göndermiş; PIN ile yeniden açın."; }
+    if (e && e.code === "conflict") { wipe(); st.err = ""; await openLoad(); st.err = "Başka cihaz daha yeni veri göndermiş; güncel veri yüklendi."; render(); flash(st.err); return; }
     else { st.view = "edit"; st.err = "Kaydedilemedi: " + errText(e); }
   }
   render();
@@ -2442,7 +2469,7 @@ async function act(b) {
   else if (a === "retry") openLoad();
   else if (a === "reset") {
     if (!confirm("Kayıtlı tüm kart ve kimlik bilgileri kalıcı olarak silinecek. Devam edilsin mi?")) return;
-    try { const { fb, ref } = fbRef(); await fb.F.deleteDoc(ref); st.doc = null; st.err = ""; st.view = "setup"; }
+    try { const { fb, ref } = fbRef(); await fb.F.deleteDoc(ref); await forget(); st.doc = null; st.err = ""; st.view = "setup"; }
     catch (e) { st.err = "Silinemedi: " + errText(e); }
     render();
   }
@@ -2452,7 +2479,7 @@ async function act(b) {
 FAB.addEventListener("click", () => {
   if (!P.hidden) { P.hidden = true; return; }
   P.hidden = false;
-  if (st.view === "idle" || st.view === "err") openLoad(); else { render(); arm(); }
+  if (st.view === "idle" || st.view === "err") openLoad(); else render();
 });
 P.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) act(b); });
 P.addEventListener("keydown", e => {
@@ -2461,15 +2488,10 @@ P.addEventListener("keydown", e => {
 let ty = null;
 P.addEventListener("touchstart", e => { ty = e.target.closest(".kgrip") ? e.touches[0].clientY : null; }, { passive: true });
 P.addEventListener("touchend", e => { if (ty !== null) { const dy = e.changedTouches[0].clientY - ty; ty = null; if (dy > 50) P.hidden = true; } });
-["pointerdown", "keydown"].forEach(ev => P.addEventListener(ev, arm, true));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !P.hidden) P.hidden = true; });
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) st.hiddenAt = Date.now();
-  else if (st.key && st.hiddenAt && Date.now() - st.hiddenAt > HIDE_LOCK_MS) lock();
-});
 new MutationObserver(() => { if (document.body.classList.contains("locked")) { wipe(); P.hidden = true; P.innerHTML = ""; } })
   .observe(document.body, { attributes: true, attributeFilter: ["class"] });
-window.__kod = { st, check, tcOk, luhn };
+window.__kod = { st, forget, check, tcOk, luhn };
 })();
 </script>
 </body>
